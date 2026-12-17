@@ -13,6 +13,13 @@ type DirectoryPickerWindow = Window & {
   showDirectoryPicker?: (options: { mode: 'readwrite' }) => Promise<BackupDirectory>;
 };
 
+// Both workspaces can stay mounted while the shared folder changes.
+const listeners = new Set<(directory: BackupDirectory) => void>();
+export function onBackupFolderChange(listener: (directory: BackupDirectory) => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
 export class BackupConflictError extends Error {
   constructor() { super('The backup file changed outside this app. Review both versions before replacing it.'); }
 }
@@ -47,6 +54,7 @@ export async function rememberBackupDirectory(directory: BackupDirectory): Promi
       tx.onabort = () => reject(tx.error);
     });
   } finally { db.close(); }
+  listeners.forEach(listener => listener(directory));
 }
 
 export async function rememberedBackupDirectory(): Promise<BackupDirectory | null> {
@@ -101,13 +109,15 @@ function localDate() {
 }
 
 export async function writeProjectBackup(directory: BackupDirectory, project: Project, expectedRaw: string | null): Promise<string> {
-  const name = projectBackupName(project.id);
-  const content = JSON.stringify(project);
+  return writeBackup(directory, projectBackupName(project.id), JSON.stringify(project), expectedRaw);
+}
+
+export async function writeBackup(directory: BackupDirectory, name: string, content: string, expectedRaw: string | null): Promise<string> {
   const actual = await readText(directory, name);
   if (actual === content) return content;
   if (actual !== expectedRaw) throw new BackupConflictError();
   if (actual !== null) {
-    const historyName = `colorwork-${project.id}-history-${localDate()}.json`;
+    const historyName = name.replace(/\.(colorwork|motif|scarf)\.json$/, `-history-${localDate()}.json`);
     if (await readText(directory, historyName) === null) await writeText(directory, historyName, actual);
   }
   await writeText(directory, name, content);

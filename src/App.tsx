@@ -2,10 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import ImportWizard, { type ImportOptions } from './ImportWizard';
 import { buildChart, detectLegendSymbols, detectMatchingSymbols } from './image';
 import { Glyph } from './glyphs';
+import { ChartGuides } from './GuideLayer';
+import { StudioHeader } from './StudioHeader';
 import { axisNumbers, repeatIndices, repeatNumbers, newProject, nextGroupLabel, SYMBOLS, validateProject, type Cell, type Chart, type PaletteEntry, type Project, type SymbolKind } from './model';
 import { downloadBlob, fileSafeName, listProjects, loadProject, saveProject } from './storage';
 import { savePdf } from './pdf';
-import { BackupConflictError, hasWritePermission, pickBackupDirectory, readProjectBackup, rememberedBackupDirectory, rememberBackupDirectory, replaceProjectBackup, requestWritePermission, saveBrowserSafetyCopy, supportsFolderBackup, writeProjectBackup, type BackupDirectory } from './fileBackup';
+import { BackupConflictError, hasWritePermission, onBackupFolderChange, pickBackupDirectory, readProjectBackup, rememberedBackupDirectory, rememberBackupDirectory, replaceProjectBackup, requestWritePermission, saveBrowserSafetyCopy, supportsFolderBackup, writeProjectBackup, type BackupDirectory } from './fileBackup';
 
 type Tool = 'select' | 'paint' | 'no-stitch' | 'symbol';
 type CellPosition = { row: number; col: number };
@@ -71,26 +73,31 @@ function ChartCanvas({ chart, rowNumbers, colNumbers, palette, selected, sourceV
   onCellEnter: (row: number, col: number, event: PointerEvent<SVGRectElement>) => void;
 }) {
   const unit = 24;
-  const left = 16;
-  const top = 18;
+  const fontSize = Math.max(12 / zoom, Math.min(14, 18 / zoom));
+  const labelWidth = (numbers: number[]) => Math.max(...numbers.map(n => String(n).length)) * fontSize * 0.58;
+  const lanes = Math.ceil((labelWidth(colNumbers) + 3) / unit);
+  const laneHeight = fontSize * 1.35;
+  const left = Math.max(38, labelWidth(rowNumbers) + 18);
+  const top = 16 + fontSize + (lanes - 1) * laneHeight;
   const width = chart.cols * unit;
   const height = chart.rows * unit;
   const colors = useMemo(() => new Map(palette.map((entry) => [entry.id, entry.color])), [palette]);
-  const rightMargin = Math.max(44, String(rowNumbers[0]).length * 8 + 20);
+  const right = left + width;
+  const bottom = top + height;
   const scaleX = width / chart.crop.width;
   const scaleY = height / chart.crop.height;
-  return <svg className="chart-svg" width={(width + left + rightMargin) * zoom} height={(height + top + 34) * zoom} viewBox={`0 0 ${width + left + rightMargin} ${height + top + 34}`} aria-label={`${chart.name}, ${chart.cols} columns by ${chart.rows} rows`}>
+  return <svg className="chart-svg" width={(right + left) * zoom} height={(bottom + top) * zoom} viewBox={`0 0 ${right + left} ${bottom + top}`} aria-label={`${chart.name}, ${chart.cols} columns by ${chart.rows} rows`}>
     <rect width="100%" height="100%" fill="#fff" />
     {sourceView && chart.sourceImage ? <svg x={left} y={top} width={width} height={height} viewBox={`0 0 ${width} ${height}`} overflow="hidden"><image href={chart.sourceImage} x={-chart.crop.x * scaleX} y={-chart.crop.y * scaleY} width={chart.sourceWidth * scaleX} height={chart.sourceHeight * scaleY} /></svg> : null}
-    {colNumbers.map((number, c) => <text key={`bottom${c}`} x={left + (c + .5) * unit} y={top + height + 20} textAnchor="middle" className="chart-number">{number}</text>)}
-    {rowNumbers.map((number, r) => <text key={`right${r}`} x={left + width + 9} y={top + (r + .68) * unit} textAnchor="start" className="chart-number">{number}</text>)}
     {chart.cells.map((row, r) => row.map((cell, c) => <g key={`${r}-${c}`}>
-      {!sourceView ? <rect x={left + c * unit} y={top + r * unit} width={unit} height={unit} fill={cell.noStitch ? '#DFE5E9' : colors.get(cell.groupId || '') || cell.sourceColor} stroke="#747d7d" strokeWidth=".55" /> : null}
+      {!sourceView ? <rect x={left + c * unit} y={top + r * unit} width={unit} height={unit} fill={cell.noStitch ? '#DFE5E9' : colors.get(cell.groupId || '') || cell.sourceColor} /> : null}
       {!sourceView && cell.noStitch ? <path d={`M${left + c * unit + 7} ${top + r * unit + 7} l10 10 m0 -10 l-10 10`} stroke="#6C7881" strokeWidth="1.6" /> : null}
       {!sourceView && cell.symbol && !cell.noStitch ? <Glyph kind={cell.symbol} x={left + c * unit + 2} y={top + r * unit + 2} size={20} /> : null}
       {!sourceView && cell.uncertain ? <path d={`M${left + (c + 1) * unit - 7} ${top + r * unit + .8} h6 v6 z`} fill="#C6842B" /> : null}
-      <rect x={left + c * unit} y={top + r * unit} width={unit} height={unit} fill="transparent" stroke={selected?.row === r && selected.col === c ? '#1E62D0' : 'none'} strokeWidth="2.7" className={`hit-cell ${tool !== 'select' ? 'editing' : ''}`} onPointerDown={(event) => onCellDown(r, c, event)} onPointerEnter={(event) => onCellEnter(r, c, event)}><title>Row {rowNumbers[r]}, column {colNumbers[c]}{cell.symbol ? `, ${cell.symbol}` : ''}</title></rect>
+      <rect x={left + c * unit} y={top + r * unit} width={unit} height={unit} fill="transparent" className={`hit-cell ${tool !== 'select' ? 'editing' : ''}`} onPointerDown={(event) => onCellDown(r, c, event)} onPointerEnter={(event) => onCellEnter(r, c, event)}><title>Row {rowNumbers[r]}, column {colNumbers[c]}{cell.symbol ? `, ${cell.symbol}` : ''}</title></rect>
     </g>))}
+    <ChartGuides {...{ colNumbers, rowNumbers, unit, left, top, fontSize, lanes }} grid={!sourceView} />
+    {selected && <rect x={left + selected.col * unit} y={top + selected.row * unit} width={unit} height={unit} fill="none" stroke="#1E62D0" strokeWidth="2.7" pointerEvents="none" />}
     {chart.repeat && !sourceView ? <rect x={left + chart.repeat.left * unit} y={top + chart.repeat.top * unit} width={(chart.repeat.right - chart.repeat.left + 1) * unit} height={(chart.repeat.bottom - chart.repeat.top + 1) * unit} fill="none" stroke="#EA2338" strokeWidth="2.7" pointerEvents="none" /> : null}
   </svg>;
 }
@@ -125,6 +132,14 @@ export default function App() {
   const backupFolder = useRef<BackupDirectory | null>(null);
   const syncedBackup = useRef(new Map<string, string | null>());
   const backupQueue = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => onBackupFolderChange(directory => {
+    if (backupFolder.current === directory) return;
+    backupFolder.current = directory;
+    syncedBackup.current.clear();
+    setFileBackup({ kind: 'checking', folderName: directory.name, message: 'Checking the project backup file…' });
+    setBackupFolderToken(token => token + 1);
+  }), []);
 
   useEffect(() => {
     loadProject().then((saved) => {
@@ -559,8 +574,7 @@ export default function App() {
   }
 
   return <div className="app-shell">
-    <header className="app-header">
-      <div className="brand"><span className="brand-mark" aria-hidden="true"><span /><span /><span /><span /></span><strong>Colorwork Studio</strong></div>
+    <StudioHeader>
       <div className="header-actions">
         <button className="header-link" onClick={showProjects}>Projects</button>
         <button className="header-link" onClick={exportBackup} disabled={!project.charts.length}><Icon name="save" size={17} /> Download JSON</button>
@@ -568,7 +582,7 @@ export default function App() {
       </div>
       <input ref={uploadRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={onImageFile} />
       <input ref={backupRef} type="file" accept=".json,.colorwork.json,application/json" hidden onChange={onBackupFile} />
-    </header>
+    </StudioHeader>
     <div className="workspace">
       <main className="workbench">
         {chart ? <div className="chart-scroll" ref={chartScroll}><ChartCanvas chart={chart} rowNumbers={rowNumbers} colNumbers={colNumbers} palette={project.palette} selected={selectedCell} sourceView={sourceView} zoom={zoom} tool={tool} onCellDown={onCellDown} onCellEnter={onCellEnter} /></div>

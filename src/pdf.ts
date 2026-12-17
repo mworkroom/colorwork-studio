@@ -1,6 +1,7 @@
 import { axisNumbers, type Project, type SymbolKind } from './model';
 import { fileSafeName } from './storage';
 import { hexRgb } from './image';
+import { isTenMark, labelIndices } from './chartGuides';
 
 export async function savePdf(project: Project, { includeChartNames = project.charts.length > 1 }: { includeChartNames?: boolean } = {}) {
   if (!project.charts.length) throw new Error('Import a chart before saving a PDF.');
@@ -80,15 +81,17 @@ export async function savePdf(project: Project, { includeChartNames = project.ch
       if (includeChartNames && !sameName) return drawTitle(chart.name, 18, projectY + 9) + 10;
       return projectY + 12;
     }
-    const y0 = drawHeader();
+    const y0 = drawHeader() + 4;
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(9);
     const legendWidth = Math.min(48, Math.max(30, ...project.palette.map((entry) => pdf.getTextWidth(entry.label) + 10)));
     const rows = axisNumbers(chart.rows, chart.rowStart, chart.rowStep);
     const cols = axisNumbers(chart.cols, chart.colStart, chart.colStep);
-    const left = 15;
-    const gap = Math.max(13, pdf.getTextWidth(String(rows[0])) + 7);
-    const chartAreaWidth = pageWidth - left - 15 - legendWidth - gap;
+    pdf.setFont('helvetica', 'bold');
+    const axisWidth = Math.max(...rows.map(n => pdf.getTextWidth(String(n)))) + 2.5;
+    const left = 11 + axisWidth;
+    const gap = axisWidth + 5;
+    const chartAreaWidth = pageWidth - left - 11 - legendWidth - gap;
     const cell = Math.min(8, chartAreaWidth / chart.cols, (pageHeight - y0 - 14) / chart.rows);
     const x0 = left + (chartAreaWidth - chart.cols * cell) / 2;
     chart.cells.forEach((line, r) => line.forEach((item, c) => {
@@ -104,29 +107,51 @@ export async function savePdf(project: Project, { includeChartNames = project.ch
       }
       if (item.symbol && !item.noStitch) drawGlyph(item.symbol, x0 + c * cell, y0 + r * cell, cell);
     }));
-    pdf.setDrawColor(90, 90, 90);
-    pdf.setLineWidth(0.12);
-    for (let c = 0; c <= chart.cols; c++) pdf.line(x0 + c * cell, y0, x0 + c * cell, y0 + chart.rows * cell);
-    for (let r = 0; r <= chart.rows; r++) pdf.line(x0, y0 + r * cell, x0 + chart.cols * cell, y0 + r * cell);
+    const right = x0 + chart.cols * cell;
+    const bottom = y0 + chart.rows * cell;
+    const numberSize = Math.max(7, Math.min(9, cell * 2.6));
+    pdf.setFontSize(numberSize);
+    const labelWidth = Math.max(...cols.map(n => pdf.getTextWidth(String(n)))) + 0.5;
+    const colSpacing = Math.ceil(labelWidth / cell);
+    const stagger = colSpacing === 2;
+    const rowLabels = labelIndices(rows, Math.ceil(numberSize * 25.4 / 72 / cell));
+    const colLabels = labelIndices(cols, stagger ? 1 : colSpacing);
+
+    // Draw highlighted guides last so they stay continuous through intersections.
+    for (const major of [false, true]) {
+      pdf.setDrawColor(major ? '#d16a33' : '#747d85');
+      pdf.setLineWidth(major ? Math.min(0.32, cell * 0.3) : Math.min(0.12, cell * 0.15));
+      pdf.setFont('helvetica', major ? 'bold' : 'normal');
+      pdf.setTextColor(major ? '#b54108' : '#354553');
+      if (!major) {
+        pdf.line(right, y0, right, bottom);
+        pdf.line(x0, bottom, right, bottom);
+      }
+      cols.forEach((n, c) => {
+        if (isTenMark(n) !== major) return;
+        const x = x0 + c * cell;
+        pdf.line(x, y0, x, bottom);
+        if (!colLabels.has(c)) return;
+        const offset = stagger && (chart.cols - 1 - c) % 2 ? 7 : 3.3;
+        pdf.text(String(n), x + cell / 2, y0 - offset, { align: 'center', baseline: 'middle' });
+        pdf.text(String(n), x + cell / 2, bottom + offset, { align: 'center', baseline: 'middle' });
+      });
+      rows.forEach((n, r) => {
+        if (isTenMark(n) !== major) return;
+        const y = y0 + r * cell;
+        pdf.line(x0, y, right, y);
+        if (!rowLabels.has(r)) return;
+        pdf.text(String(n), x0 - 2, y + cell / 2, { align: 'right', baseline: 'middle' });
+        pdf.text(String(n), right + 2, y + cell / 2, { baseline: 'middle' });
+      });
+    }
     if (chart.repeat) {
       pdf.setDrawColor(226, 32, 47);
       pdf.setLineWidth(0.9);
       pdf.rect(x0 + chart.repeat.left * cell, y0 + chart.repeat.top * cell, (chart.repeat.right - chart.repeat.left + 1) * cell, (chart.repeat.bottom - chart.repeat.top + 1) * cell);
     }
     pdf.setTextColor(55, 55, 55);
-    const numberSize = Math.max(5, Math.min(8, cell * 1.7));
-    pdf.setFontSize(numberSize);
-    const right = x0 + chart.cols * cell;
-    const bottom = y0 + chart.rows * cell;
-    // On dense grids, leave enough room between labels, always including the starting corner.
-    const rowInterval = Math.ceil(numberSize * 25.4 / 72 / cell);
-    const colInterval = Math.ceil((Math.max(...cols.map((n) => pdf.getTextWidth(String(n)))) + 0.35) / cell);
-    for (let r = rows.length - 1; r >= 0; r -= rowInterval) {
-      pdf.text(String(rows[r]), right + 2.2, y0 + (r + 0.5) * cell, { baseline: 'middle' });
-    }
-    for (let c = cols.length - 1; c >= 0; c -= colInterval) {
-      pdf.text(String(cols[c]), x0 + (c + 0.5) * cell, bottom + 4, { align: 'center' });
-    }
+    pdf.setLineWidth(0.15);
     const legendX = right + gap;
     let legendY = y0 + 15;
     pdf.setFont('helvetica', 'bold');

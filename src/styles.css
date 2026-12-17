@@ -49,7 +49,10 @@ h1,h2,h3,p{margin-top:0}
 .zoom-controls span{min-width:61px;text-align:center;border-left:1px solid #e1e4e6;border-right:1px solid #e1e4e6;font-size:15px}
 .chart-scroll{overflow:auto;flex:1;max-height:calc(100vh - 296px);min-height:360px;background:#fff;border:1px solid #eceeef;border-radius:4px}
 .chart-svg{display:block;max-width:none;user-select:none;touch-action:none}
-.chart-number{fill:#59616a;font-size:12px;font-family:Arial,sans-serif}
+.chart-guides{fill:#354553;font-family:Arial,sans-serif}
+.chart-guides line,.chart-guides path{stroke:#747d85;stroke-width:1;vector-effect:non-scaling-stroke}
+.chart-guides .ten-mark{fill:#b54108;font-weight:700}
+.chart-guides .ten-mark line{stroke:#d16a33;stroke-width:2}
 .hit-cell{cursor:crosshair}
 .hit-cell.editing{cursor:cell}
 .chart-footnote{display:flex;align-items:center;gap:8px;padding-top:12px;color:#68737c;font-size:13px}
