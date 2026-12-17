@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { estimateGrid, loadImage, readLegendNames } from './image';
-import { SYMBOLS, type Rect, type SymbolKind } from './model';
+import { printedNumbering, SYMBOLS, type Rect, type SymbolKind } from './model';
 
 export interface ImportOptions {
   image: HTMLImageElement;
@@ -32,9 +32,9 @@ export default function ImportWizard({ source, fileName, onClose, onImport }: Pr
   const [rows, setRows] = useState(0);
   const [cols, setCols] = useState(0);
   const [name, setName] = useState(fileName.replace(/\.[^.]+$/, '') || 'Chart 1');
-  const [rowStart, setRowStart] = useState(1);
+  const [bottomRow, setBottomRow] = useState(1);
   const [rowStep, setRowStep] = useState(1);
-  const [colStart, setColStart] = useState(1);
+  const [rightColumn, setRightColumn] = useState(1);
   const [colStep, setColStep] = useState(1);
   const [legendNames, setLegendNames] = useState<SymbolKind[]>([]);
   const [legendSamples, setLegendSamples] = useState<Partial<Record<SymbolKind, Rect>>>({});
@@ -105,7 +105,9 @@ export default function ImportWizard({ source, fileName, onClose, onImport }: Pr
   }
 
   const hasChartArea = !!crop && crop.width >= 8 && crop.height >= 8;
-  const valid = !!image && hasChartArea && rows > 0 && cols > 0 && rows <= 300 && cols <= 300 && rows * cols <= 50000;
+  const validNumbers = [bottomRow, rightColumn, rowStep, colStep].every(Number.isSafeInteger) && rowStep > 0 && colStep > 0;
+  const validDimensions = Number.isInteger(rows) && Number.isInteger(cols) && rows > 0 && cols > 0 && rows <= 300 && cols <= 300;
+  const valid = !!image && hasChartArea && validNumbers && validDimensions && rows * cols <= 50000;
 
   return <div className="modal-backdrop" role="presentation">
     <section className="import-dialog" role="dialog" aria-modal="true" aria-label="Import chart">
@@ -131,9 +133,10 @@ export default function ImportWizard({ source, fileName, onClose, onImport }: Pr
           <div className="input-pair"><label>Rows<input type="number" min="1" max="300" value={rows || ''} onChange={(event) => setRows(Number(event.target.value))} /></label><label>Columns<input type="number" min="1" max="300" value={cols || ''} onChange={(event) => setCols(Number(event.target.value))} /></label></div>
           <p className="helper">The grid count is an estimate. Correct it until the blue lines follow the source grid.</p>
           {rows * cols > 50000 ? <p className="error-text">A chart can contain up to 50,000 cells.</p> : null}
-          <h3>Printed numbering</h3>
-          <div className="input-pair"><label>Top row<input type="number" value={rowStart} onChange={(event) => setRowStart(Number(event.target.value))} /></label><label>Row step<input type="number" value={rowStep} onChange={(event) => setRowStep(Number(event.target.value))} /></label></div>
-          <div className="input-pair"><label>Left column<input type="number" value={colStart} onChange={(event) => setColStart(Number(event.target.value))} /></label><label>Column step<input type="number" value={colStep} onChange={(event) => setColStep(Number(event.target.value))} /></label></div>
+          <h3>Chart numbering</h3>
+          <p className="helper">Start at the bottom right. Count rows upward and columns to the left.</p>
+          <div className="input-pair"><label>Bottom row<input type="number" value={bottomRow} onChange={(event) => setBottomRow(Number(event.target.value))} /></label><label>Row step<input type="number" min="1" value={rowStep} onChange={(event) => setRowStep(Number(event.target.value))} /></label></div>
+          <div className="input-pair"><label>Right column<input type="number" value={rightColumn} onChange={(event) => setRightColumn(Number(event.target.value))} /></label><label>Column step<input type="number" min="1" value={colStep} onChange={(event) => setColStep(Number(event.target.value))} /></label></div>
           <h3>Symbol legend</h3>
           <button className="secondary-button full" disabled={!legend || busy} onClick={scanLegend}>{busy ? 'Reading names…' : 'Read legend names'}</button>
           <p className="helper">Names identify techniques. After import, choose one source cell as a sample to find matching symbols.</p>
@@ -142,7 +145,7 @@ export default function ImportWizard({ source, fileName, onClose, onImport }: Pr
           {error ? <p className="error-text" role="alert">{error}</p> : null}
         </div>
       </div>
-      <footer className="dialog-footer import-footer"><span className="import-footer-status" role="status">{!hasChartArea ? 'Select a chart area above to continue.' : rows < 1 || cols < 1 || rows > 300 || cols > 300 ? 'Enter 1–300 rows and columns.' : rows * cols > 50000 ? 'The chart is too large.' : 'Ready to reconstruct.'}</span><button className="text-button" onClick={onClose}>Cancel</button><button className="primary-button" disabled={!valid || busy} onClick={() => onImport({ image: image!, source, crop: crop!, rows, cols, name: name.trim() || 'Untitled chart', rowStart, rowStep, colStart, colStep, legendNames: confirmedNames, legendSamples: Object.fromEntries(Object.entries(legendSamples).filter(([name]) => confirmedNames.includes(name as SymbolKind))) })}>Reconstruct chart</button></footer>
+      <footer className="dialog-footer import-footer"><span className="import-footer-status" role="status">{!hasChartArea ? 'Select a chart area above to continue.' : !validDimensions ? 'Enter 1–300 rows and columns.' : rows * cols > 50000 ? 'The chart is too large.' : !validNumbers ? 'Use whole numbers and positive steps.' : 'Ready to reconstruct.'}</span><button className="text-button" onClick={onClose}>Cancel</button><button className="primary-button" disabled={!valid || busy} onClick={() => onImport({ image: image!, source, crop: crop!, rows, cols, name: name.trim() || 'Untitled chart', ...printedNumbering(rows, cols, bottomRow, rowStep, rightColumn, colStep), legendNames: confirmedNames, legendSamples: Object.fromEntries(Object.entries(legendSamples).filter(([name]) => confirmedNames.includes(name as SymbolKind))) })}>Reconstruct chart</button></footer>
     </section>
   </div>;
 }

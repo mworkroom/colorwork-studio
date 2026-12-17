@@ -29,6 +29,38 @@ export interface Chart {
   legendSamples: Partial<Record<SymbolKind, Rect>>;
   createdAt: number;
 }
+
+// Cell indices always follow the source image, from top left to bottom right.
+// Older charts can count forward from the top/left or already count backwards.
+export function axisNumbers(length: number, start: number, step: number) {
+  const interval = Math.abs(step) || 1;
+  const highest = step < 0 ? start : start + (length - 1) * interval;
+  return Array.from({ length }, (_, index) => highest - index * interval);
+}
+
+// Keep the v1 storage convention: the first stored number is at image index 0.
+export function printedNumbering(rows: number, cols: number, bottomRow: number, rowStep: number, rightColumn: number, colStep: number) {
+  return {
+    rowStart: bottomRow + (rows - 1) * rowStep, rowStep: -rowStep,
+    colStart: rightColumn + (cols - 1) * colStep, colStep: -colStep,
+  };
+}
+
+export function repeatNumbers(rows: number[], cols: number[], box: RepeatBox | null): RepeatBox {
+  const bottom = rows.length - 1, right = cols.length - 1;
+  return {
+    left: cols[box?.left ?? right], right: cols[box?.right ?? right],
+    top: rows[box?.top ?? bottom], bottom: rows[box?.bottom ?? bottom],
+  };
+}
+
+export function repeatIndices(rows: number[], cols: number[], numbers: RepeatBox): RepeatBox | null {
+  const left = cols.indexOf(numbers.left), right = cols.indexOf(numbers.right);
+  const top = rows.indexOf(numbers.top), bottom = rows.indexOf(numbers.bottom);
+  if (left < 0 || top < 0 || right < left || bottom < top) return null;
+  return { left, right, top, bottom };
+}
+
 export interface PaletteEntry {
   id: string;
   label: string;

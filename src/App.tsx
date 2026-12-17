@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent } from 'react';
 import ImportWizard, { type ImportOptions } from './ImportWizard';
 import { buildChart, detectLegendSymbols, detectMatchingSymbols } from './image';
 import { Glyph } from './glyphs';
-import { newProject, nextGroupLabel, SYMBOLS, validateProject, type Cell, type Chart, type PaletteEntry, type Project, type RepeatBox, type SymbolKind } from './model';
+import { axisNumbers, repeatIndices, repeatNumbers, newProject, nextGroupLabel, SYMBOLS, validateProject, type Cell, type Chart, type PaletteEntry, type Project, type SymbolKind } from './model';
 import { downloadBlob, fileSafeName, listProjects, loadProject, saveProject } from './storage';
 import { savePdf } from './pdf';
 import { BackupConflictError, hasWritePermission, pickBackupDirectory, readProjectBackup, rememberedBackupDirectory, rememberBackupDirectory, replaceProjectBackup, requestWritePermission, saveBrowserSafetyCopy, supportsFolderBackup, writeProjectBackup, type BackupDirectory } from './fileBackup';
@@ -65,32 +65,31 @@ function ChartRow({ chart, selected, onSelect, onRename }: {
   </div>;
 }
 
-function ChartCanvas({ chart, palette, selected, sourceView, zoom, tool, onCellDown, onCellEnter }: {
-  chart: Chart; palette: PaletteEntry[]; selected: CellPosition | null; sourceView: boolean; zoom: number; tool: Tool;
+function ChartCanvas({ chart, rowNumbers, colNumbers, palette, selected, sourceView, zoom, tool, onCellDown, onCellEnter }: {
+  chart: Chart; rowNumbers: number[]; colNumbers: number[]; palette: PaletteEntry[]; selected: CellPosition | null; sourceView: boolean; zoom: number; tool: Tool;
   onCellDown: (row: number, col: number, event: PointerEvent<SVGRectElement>) => void;
   onCellEnter: (row: number, col: number, event: PointerEvent<SVGRectElement>) => void;
 }) {
   const unit = 24;
-  const left = 44;
-  const top = 34;
+  const left = 16;
+  const top = 18;
   const width = chart.cols * unit;
   const height = chart.rows * unit;
   const colors = useMemo(() => new Map(palette.map((entry) => [entry.id, entry.color])), [palette]);
-  const maxRows = chart.rows <= 100 ? chart.rows : 0;
-  const maxCols = chart.cols <= 100 ? chart.cols : 0;
+  const rightMargin = Math.max(44, String(rowNumbers[0]).length * 8 + 20);
   const scaleX = width / chart.crop.width;
   const scaleY = height / chart.crop.height;
-  return <svg className="chart-svg" width={(width + left + 16) * zoom} height={(height + top + 18) * zoom} viewBox={`0 0 ${width + left + 16} ${height + top + 18}`} aria-label={`${chart.name}, ${chart.cols} columns by ${chart.rows} rows`}>
+  return <svg className="chart-svg" width={(width + left + rightMargin) * zoom} height={(height + top + 34) * zoom} viewBox={`0 0 ${width + left + rightMargin} ${height + top + 34}`} aria-label={`${chart.name}, ${chart.cols} columns by ${chart.rows} rows`}>
     <rect width="100%" height="100%" fill="#fff" />
     {sourceView && chart.sourceImage ? <svg x={left} y={top} width={width} height={height} viewBox={`0 0 ${width} ${height}`} overflow="hidden"><image href={chart.sourceImage} x={-chart.crop.x * scaleX} y={-chart.crop.y * scaleY} width={chart.sourceWidth * scaleX} height={chart.sourceHeight * scaleY} /></svg> : null}
-    {Array.from({ length: maxCols }, (_, c) => <text key={`top${c}`} x={left + (c + .5) * unit} y="25" textAnchor="middle" className="chart-number">{chart.colStart + c * chart.colStep}</text>)}
-    {Array.from({ length: maxRows }, (_, r) => <text key={`left${r}`} x="35" y={top + (r + .68) * unit} textAnchor="end" className="chart-number">{chart.rowStart + r * chart.rowStep}</text>)}
+    {colNumbers.map((number, c) => <text key={`bottom${c}`} x={left + (c + .5) * unit} y={top + height + 20} textAnchor="middle" className="chart-number">{number}</text>)}
+    {rowNumbers.map((number, r) => <text key={`right${r}`} x={left + width + 9} y={top + (r + .68) * unit} textAnchor="start" className="chart-number">{number}</text>)}
     {chart.cells.map((row, r) => row.map((cell, c) => <g key={`${r}-${c}`}>
       {!sourceView ? <rect x={left + c * unit} y={top + r * unit} width={unit} height={unit} fill={cell.noStitch ? '#DFE5E9' : colors.get(cell.groupId || '') || cell.sourceColor} stroke="#747d7d" strokeWidth=".55" /> : null}
       {!sourceView && cell.noStitch ? <path d={`M${left + c * unit + 7} ${top + r * unit + 7} l10 10 m0 -10 l-10 10`} stroke="#6C7881" strokeWidth="1.6" /> : null}
       {!sourceView && cell.symbol && !cell.noStitch ? <Glyph kind={cell.symbol} x={left + c * unit + 2} y={top + r * unit + 2} size={20} /> : null}
       {!sourceView && cell.uncertain ? <path d={`M${left + (c + 1) * unit - 7} ${top + r * unit + .8} h6 v6 z`} fill="#C6842B" /> : null}
-      <rect x={left + c * unit} y={top + r * unit} width={unit} height={unit} fill="transparent" stroke={selected?.row === r && selected.col === c ? '#1E62D0' : 'none'} strokeWidth="2.7" className={`hit-cell ${tool !== 'select' ? 'editing' : ''}`} onPointerDown={(event) => onCellDown(r, c, event)} onPointerEnter={(event) => onCellEnter(r, c, event)}><title>Row {chart.rowStart + r * chart.rowStep}, column {chart.colStart + c * chart.colStep}{cell.symbol ? `, ${cell.symbol}` : ''}</title></rect>
+      <rect x={left + c * unit} y={top + r * unit} width={unit} height={unit} fill="transparent" stroke={selected?.row === r && selected.col === c ? '#1E62D0' : 'none'} strokeWidth="2.7" className={`hit-cell ${tool !== 'select' ? 'editing' : ''}`} onPointerDown={(event) => onCellDown(r, c, event)} onPointerEnter={(event) => onCellEnter(r, c, event)}><title>Row {rowNumbers[r]}, column {colNumbers[c]}{cell.symbol ? `, ${cell.symbol}` : ''}</title></rect>
     </g>))}
     {chart.repeat && !sourceView ? <rect x={left + chart.repeat.left * unit} y={top + chart.repeat.top * unit} width={(chart.repeat.right - chart.repeat.left + 1) * unit} height={(chart.repeat.bottom - chart.repeat.top + 1) * unit} fill="none" stroke="#EA2338" strokeWidth="2.7" pointerEvents="none" /> : null}
   </svg>;
@@ -231,10 +230,18 @@ export default function App() {
   const cell = chart && selectedCell ? chart.cells[selectedCell.row]?.[selectedCell.col] : null;
   const includeChartNames = pdfNamePreference?.projectId === project.id ? pdfNamePreference.value : project.charts.length > 1;
 
+  const rowNumbers = useMemo(() => axisNumbers(chart?.rows ?? 0, chart?.rowStart ?? 1, chart?.rowStep ?? 1), [chart?.rows, chart?.rowStart, chart?.rowStep]);
+  const colNumbers = useMemo(() => axisNumbers(chart?.cols ?? 0, chart?.colStart ?? 1, chart?.colStep ?? 1), [chart?.cols, chart?.colStart, chart?.colStep]);
+  const chartScroll = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const pane = chartScroll.current;
+    if (pane) pane.scrollTo(pane.scrollWidth, pane.scrollHeight);
+  }, [chart?.id]);
+
   useEffect(() => {
-    if (!chart) return;
-    setRepeatDraft(chart.repeat ? { left: chart.repeat.left + 1, top: chart.repeat.top + 1, right: chart.repeat.right + 1, bottom: chart.repeat.bottom + 1 } : { left: 1, top: 1, right: 1, bottom: 1 });
-  }, [chart?.id, chart?.repeat?.left, chart?.repeat?.top, chart?.repeat?.right, chart?.repeat?.bottom]);
+    if (chart) setRepeatDraft(repeatNumbers(rowNumbers, colNumbers, chart.repeat));
+  }, [chart?.id, chart?.repeat, rowNumbers, colNumbers]);
 
   const commit = useCallback((change: (current: Project) => Project) => {
     setProject((current) => {
@@ -517,9 +524,8 @@ export default function App() {
 
   function applyRepeat() {
     if (!chart) return;
-    const left = repeatDraft.left - 1, top = repeatDraft.top - 1, right = repeatDraft.right - 1, bottom = repeatDraft.bottom - 1;
-    if (left < 0 || top < 0 || right >= chart.cols || bottom >= chart.rows || left > right || top > bottom) { setToast('Repeat bounds must stay inside the chart.'); return; }
-    const repeat: RepeatBox = { left, top, right, bottom };
+    const repeat = repeatIndices(rowNumbers, colNumbers, repeatDraft);
+    if (!repeat) { setToast('Use the numbers on the chart. Left and top must be at least as large as right and bottom.'); return; }
     commit((current) => updateChart(current, chart.id, (item) => ({ ...item, repeat })));
   }
 
@@ -565,7 +571,7 @@ export default function App() {
     </header>
     <div className="workspace">
       <main className="workbench">
-        {chart ? <div className="chart-scroll"><ChartCanvas chart={chart} palette={project.palette} selected={selectedCell} sourceView={sourceView} zoom={zoom} tool={tool} onCellDown={onCellDown} onCellEnter={onCellEnter} /></div>
+        {chart ? <div className="chart-scroll" ref={chartScroll}><ChartCanvas chart={chart} rowNumbers={rowNumbers} colNumbers={colNumbers} palette={project.palette} selected={selectedCell} sourceView={sourceView} zoom={zoom} tool={tool} onCellDown={onCellDown} onCellEnter={onCellEnter} /></div>
           : <div className="empty-state"><div className="empty-icon"><Icon name="image" size={42} /></div><h1>Start with a knitting chart</h1><p>Upload a clear screenshot or image. Select its grid, review the reconstructed cells, and try yarn colors without redrawing the pattern.</p><button className="primary-button" onClick={() => uploadRef.current?.click()}><Icon name="upload" /> Upload chart image</button><div className="empty-steps"><span>1. Select the grid</span><span>2. Review the cells</span><span>3. Recolor and save</span></div></div>}
       </main>
       <aside className="inspector">
@@ -607,7 +613,7 @@ export default function App() {
           <div className="tool-grid">{([['select', 'Select'], ['paint', 'Paint'], ['no-stitch', 'No stitch'], ['symbol', 'Symbol']] as const).map(([value, label]) => <button key={value} className={tool === value ? 'active' : ''} onClick={() => setTool(value)}>{label}</button>)}</div>
           {tool === 'paint' && activeGroupId ? <p className="tool-hint">Painting into <strong>{project.palette.find((entry) => entry.id === activeGroupId)?.label}</strong>. Drag across cells to make a new color region.</p> : null}
           {tool === 'symbol' ? <label className="inline-label">Symbol to paint<select value={activeSymbol} onChange={(event) => setActiveSymbol(event.target.value as SymbolKind)}>{SYMBOLS.map((kind) => <option key={kind}>{kind}</option>)}</select></label> : null}
-          {chart && selectedCell && cell ? <div className="cell-inspector"><div className="cell-inspector-title">Selected cell <span>row {chart.rowStart + selectedCell.row * chart.rowStep}, column {chart.colStart + selectedCell.col * chart.colStep}</span></div>
+          {chart && selectedCell && cell ? <div className="cell-inspector"><div className="cell-inspector-title">Selected cell <span>row {rowNumbers[selectedCell.row]}, column {colNumbers[selectedCell.col]}</span></div>
             <label>Yarn group<select value={cell.groupId || ''} onChange={(event) => setCell((current) => ({ ...current, groupId: event.target.value || null, noStitch: false, uncertain: false }))}><option value="">None</option>{project.palette.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}</select></label>
             <label>Stitch symbol<select value={cell.symbol || ''} onChange={(event) => setCell((current) => ({ ...current, symbol: event.target.value ? event.target.value as SymbolKind : null, noStitch: false, uncertain: false }))}><option value="">None</option>{SYMBOLS.map((kind) => <option key={kind}>{kind}</option>)}</select></label>
             <label className="check-row"><input type="checkbox" checked={cell.noStitch} onChange={(event) => setCell((current) => ({ ...current, noStitch: event.target.checked, symbol: event.target.checked ? null : current.symbol, uncertain: false }))} /> No stitch</label>
@@ -616,7 +622,13 @@ export default function App() {
             <button className="secondary-button full" onClick={matchSymbols} disabled={busy}><Icon name="edit" size={16} /> {busy ? 'Matching…' : `Find matching ${activeSymbol} symbols`}</button><p className="helper">Select a clear source cell first. The app uses that image's shape as a sample; confirm matches afterward.</p>
           </div> : <p className="quiet-note">Click a chart cell to inspect it.</p>}
         </div>
-        {chart ? <div className="inspector-section compact-section"><h2>Repeat boundary</h2><p className="section-help">Enter cell positions, starting at 1 from the top left.</p><div className="repeat-grid">{(['left', 'top', 'right', 'bottom'] as const).map((key) => <label key={key}>{key}<input type="number" min="1" value={repeatDraft[key]} onChange={(event) => setRepeatDraft((current) => ({ ...current, [key]: Number(event.target.value) }))} /></label>)}</div><div className="repeat-actions"><button className="secondary-button" onClick={applyRepeat}>Set boundary</button><button className="underlined-button" onClick={() => commit((current) => updateChart(current, chart.id, (item) => ({ ...item, repeat: null })))} disabled={!chart.repeat}>Clear</button></div></div> : null}
+        {chart ? <div className="inspector-section compact-section"><h2>Repeat boundary</h2><p className="section-help">Use the chart numbers. Columns increase to the left and rows increase upward.</p><div className="repeat-grid">
+          {(['right', 'left', 'bottom', 'top'] as const).map((key) => {
+            const axis = key === 'right' || key === 'left' ? colNumbers : rowNumbers;
+            return <label key={key}>{key}<input type="number" min={axis.at(-1)} max={axis[0]} step={axis.length > 1 ? axis[0] - axis[1] : 1}
+              value={repeatDraft[key]} onChange={(event) => setRepeatDraft((current) => ({ ...current, [key]: Number(event.target.value) }))} /></label>;
+          })}
+        </div><div className="repeat-actions"><button className="secondary-button" onClick={applyRepeat}>Set boundary</button><button className="underlined-button" onClick={() => commit((current) => updateChart(current, chart.id, (item) => ({ ...item, repeat: null })))} disabled={!chart.repeat}>Clear</button></div></div> : null}
         {project.palette.length > 1 ? <div className="inspector-section compact-section"><h2>Merge color groups</h2><p className="section-help">Move every cell in the active group into another group.</p><div className="merge-row"><select aria-label="Merge into" value={mergeTarget} onChange={(event) => setMergeTarget(event.target.value)}><option value="">Merge into…</option>{project.palette.filter((entry) => entry.id !== activeGroupId).map((entry) => <option value={entry.id} key={entry.id}>{entry.label}</option>)}</select><button className="secondary-button" disabled={!mergeTarget || !activeGroupId} onClick={mergeGroup}>Merge</button></div></div> : null}
         <div className="inspector-section combinations"><h2>Saved color combinations</h2>{project.combinations.length ? <div className="combination-list">{project.combinations.map((item) => <button key={item.id} className={project.activeCombinationId === item.id ? 'active' : ''} onClick={() => applyCombination(item.id)}><span className="combination-swatches">{project.palette.map((entry) => <i key={entry.id} style={{ background: item.colors[entry.id] || entry.originalColor }} />)}</span><span>{item.name}</span></button>)}</div> : <p className="quiet-note">Save a palette to compare it later.</p>}<div className="save-combination"><input placeholder="Combination name" aria-label="Combination name" value={combinationName} onChange={(event) => setCombinationName(event.target.value)} /><button className="secondary-button" disabled={!chart} onClick={saveCombination}>Save</button></div></div>
         <div className="inspector-footer"><label className="pdf-option"><input type="checkbox" checked={includeChartNames} disabled={!chart} onChange={(event) => setPdfNamePreference({ projectId: project.id, value: event.target.checked })} /> Include chart names in PDF</label><button className="pdf-button" disabled={!chart || busy} onClick={async () => { setBusy(true); try { await savePdf(project, { includeChartNames }); setToast('PDF downloaded.'); } catch (cause) { setToast(cause instanceof Error ? cause.message : 'PDF export failed.'); } finally { setBusy(false); } }}><Icon name="download" /> Save as PDF</button><p>Color key appears beside each chart.</p></div>

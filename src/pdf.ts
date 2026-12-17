@@ -1,4 +1,4 @@
-import type { Project, SymbolKind } from './model';
+import { axisNumbers, type Project, type SymbolKind } from './model';
 import { fileSafeName } from './storage';
 import { hexRgb } from './image';
 
@@ -84,8 +84,10 @@ export async function savePdf(project: Project, { includeChartNames = project.ch
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(9);
     const legendWidth = Math.min(48, Math.max(30, ...project.palette.map((entry) => pdf.getTextWidth(entry.label) + 10)));
-    const left = 20;
-    const gap = 8;
+    const rows = axisNumbers(chart.rows, chart.rowStart, chart.rowStep);
+    const cols = axisNumbers(chart.cols, chart.colStart, chart.colStep);
+    const left = 15;
+    const gap = Math.max(13, pdf.getTextWidth(String(rows[0])) + 7);
     const chartAreaWidth = pageWidth - left - 15 - legendWidth - gap;
     const cell = Math.min(8, chartAreaWidth / chart.cols, (pageHeight - y0 - 14) / chart.rows);
     const x0 = left + (chartAreaWidth - chart.cols * cell) / 2;
@@ -112,10 +114,20 @@ export async function savePdf(project: Project, { includeChartNames = project.ch
       pdf.rect(x0 + chart.repeat.left * cell, y0 + chart.repeat.top * cell, (chart.repeat.right - chart.repeat.left + 1) * cell, (chart.repeat.bottom - chart.repeat.top + 1) * cell);
     }
     pdf.setTextColor(55, 55, 55);
-    pdf.setFontSize(Math.max(5, Math.min(8, cell * 1.7)));
-    for (let r = 0; r < chart.rows; r++) pdf.text(String(chart.rowStart + r * chart.rowStep), x0 - 2.2, y0 + (r + 0.7) * cell, { align: 'right' });
-    for (let c = 0; c < chart.cols; c++) pdf.text(String(chart.colStart + c * chart.colStep), x0 + (c + 0.5) * cell, y0 - 2.2, { align: 'center' });
-    const legendX = x0 + chart.cols * cell + gap;
+    const numberSize = Math.max(5, Math.min(8, cell * 1.7));
+    pdf.setFontSize(numberSize);
+    const right = x0 + chart.cols * cell;
+    const bottom = y0 + chart.rows * cell;
+    // On dense grids, leave enough room between labels, always including the starting corner.
+    const rowInterval = Math.ceil(numberSize * 25.4 / 72 / cell);
+    const colInterval = Math.ceil((Math.max(...cols.map((n) => pdf.getTextWidth(String(n)))) + 0.35) / cell);
+    for (let r = rows.length - 1; r >= 0; r -= rowInterval) {
+      pdf.text(String(rows[r]), right + 2.2, y0 + (r + 0.5) * cell, { baseline: 'middle' });
+    }
+    for (let c = cols.length - 1; c >= 0; c -= colInterval) {
+      pdf.text(String(cols[c]), x0 + (c + 0.5) * cell, bottom + 4, { align: 'center' });
+    }
+    const legendX = right + gap;
     let legendY = y0 + 15;
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(10);
