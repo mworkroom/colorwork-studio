@@ -1,40 +1,128 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Dialog, GaugeFields } from './MotifImport';
 import { Editor } from './MotifEditor';
+import { YarnSettings } from './DoubleControls';
+import { customRows } from './doubleKnitting';
 import { MotifPixels } from './MotifCanvas';
 import { createMotif, type Motif } from './motif';
 import {
-  layerBounds, layerHeight, layerWarning, maxLayerWidth, MAX_ROWS, MAX_WIDTH, newLayer,
-  transformLayer, validDesign, type Design, type Layer, type Scarf,
+  changeBackground, layerBounds, layerHeight, layerWarning, matchMonochrome, maxLayerWidth, MAX_ROWS, MAX_WIDTH, newLayer,
+  transformLayer, validDesign, type Canvas, type Design, type Layer, type Scarf, type Yarns,
 } from './scarf';
+import { defaultLayout, panelNames, rowRange, sectionKeys, totalRows, type Section, type Workspace } from './workspace';
 
 type Modal = { close: () => void };
 
-export function Settings({ title, project, design, close, apply }: Modal & {
-  title: string; project: Scarf; design: Design; apply: (name: string, d: Design) => void;
+export function Settings({ creating, project, design, close, apply }: Modal & {
+  creating: boolean; project: Scarf; design: Design; apply: (name: string, d: Design) => void;
 }) {
   const [name, setName] = useState(project.name);
-  const [d, set] = useState(design);
+  const [base, setBase] = useState(design);
+  const [color, background] = useState(design.background);
+  const [match, setMatch] = useState(true);
+  const [hex, setHex] = useState<string | null>(null);
+  // Always preview from the opening palette. A picker can pass through the other yarn.
+  const d = useMemo(() => changeBackground(base, color, match), [base, color, match]);
+  function set(next: Design) {
+    const { yarns } = changeBackground(next, design.background, false);
+    setBase({ ...next, yarns, layers: design.layers, background: design.background });
+  }
+  const [linked, link] = useState(design.layout?.matchSides ?? false);
+  const [cm, setCm] = useState(false);
+  const [draft, edit] = useState<{ key: Section; text: string } | null>(null);
+  const layout = d.layout;
+  function switchWorkspace(kind: Workspace) {
+    if (kind === (layout ? 'scarf' : 'free')) return;
+    if (name === 'Untitled canvas' || name === 'Untitled scarf') setName(kind === 'scarf' ? 'Untitled scarf' : 'Untitled canvas');
+    link(false);
+    const next = kind === 'scarf' ? { ...defaultLayout } : undefined;
+    set({ ...d, layout: next, height: next ? totalRows(next) : d.height });
+  }
+  function length(key: Section, n: number, both = linked) {
+    if (!layout) return;
+    const next = { ...layout, matchSides: both, [key]: n };
+    if (both && key !== 'neck') next.left = next.right = n;
+    set({ ...d, layout: next, height: totalRows(next) });
+  }
+  const asCm = (rows: number) => d.gauge.rows > 0 ? (rows * 10 / d.gauge.rows).toFixed(1) : '';
   function field(label: string, key: 'width' | 'height' | 'minCm' | 'maxCm', max?: number) {
     return <label>{label}<input required type="number" min={1} max={max} step={max ? 1 : 'any'} value={d[key] || ''}
       onChange={e => set({ ...d, [key]: +e.target.value })} /></label>;
   }
-  return <Dialog title={title} close={close}>
-    <form onSubmit={e => { e.preventDefault(); apply(name.trim(), { ...d, name: d.name.trim() }); }}>
-      <label>Scarf name<input value={name} onChange={e => setName(e.target.value)} required /></label>
-      <label>Design name<input value={d.name} onChange={e => set({ ...d, name: e.target.value })} required /></label>
-      <div className="motif-pair">{field('Width (stitches)', 'width', MAX_WIDTH)}{field('Total rows', 'height', MAX_ROWS)}</div>
+  return <Dialog title={creating ? 'New project' : layout ? 'Scarf settings' : 'Free Canvas settings'} close={close}>
+    <form className="sc-project-form" onSubmit={e => { e.preventDefault(); apply(name.trim(), { ...d, name: d.name.trim() }); }}>
+      {creating && <div className="sc-kinds">
+        <button type="button" aria-pressed={!!layout} onClick={() => switchWorkspace('scarf')}><strong>Scarf</strong>Left, neck and right</button>
+        <button type="button" aria-pressed={!layout} onClick={() => switchWorkspace('free')}><strong>Free Canvas</strong>One continuous grid</button>
+      </div>}
+      <div className="motif-pair">
+        <label>Project name<input value={name} onChange={e => setName(e.target.value)} required /></label>
+        <label>Design name<input value={d.name} onChange={e => set({ ...d, name: e.target.value })} required /></label>
+      </div>
+      <div className="motif-pair">{field('Width (stitches)', 'width', MAX_WIDTH)}
+        {layout ? <div className="sc-total"><strong>{d.height} rows in total</strong>{asCm(d.height)} cm</div> : field('Total rows', 'height', MAX_ROWS)}
+      </div>
       <GaugeFields value={d.gauge} onChange={gauge => set({ ...d, gauge })} />
+      {layout && <section className="sc-lengths">
+        <div className="motif-heading"><h2>Section lengths</h2>
+          <div className="sc-group">
+            <button type="button" aria-pressed={!cm} onClick={() => setCm(false)}>Rows</button>
+            <button type="button" aria-pressed={cm} onClick={() => setCm(true)}>cm</button>
+          </div>
+        </div>
+        <div className="sc-three">{sectionKeys.map(key => {
+          const { first, last } = rowRange(layout, key);
+          return <label key={key}>{panelNames[key]}
+            <input type="number" step={cm ? 'any' : 1} min={cm ? 0 : 1} max={cm ? undefined : MAX_ROWS} required
+              aria-label={`${panelNames[key]} ${cm ? 'cm' : 'rows'}`}
+              value={draft?.key === key ? draft.text : cm ? asCm(layout[key]) : layout[key] || ''}
+              onChange={e => {
+                const text = e.target.value;
+                edit({ key, text });
+                length(key, cm ? Math.round(+text * d.gauge.rows / 10) : +text);
+              }} onBlur={() => edit(null)} />
+            <span>{cm ? `${layout[key]} rows` : `${asCm(layout[key])} cm`}</span>
+            <span>PDF {first}–{last}</span>
+          </label>;
+        })}</div>
+        <label className="motif-check"><input type="checkbox" checked={linked} onChange={e => {
+          link(e.target.checked);
+          length('left', layout.left, e.target.checked);
+        }} />Match left and right lengths</label>
+        {sectionKeys.some(key => layout[key] < 1) && <span className="error-text">Each section needs at least one row.</span>}
+        {d.height > MAX_ROWS && <span className="error-text">Use up to {MAX_ROWS} rows in total.</span>}
+        {cm && <span>Lengths round to whole rows at this gauge.</span>}
+        <div className="sc-assembly">
+          <strong>Knitting order</strong>
+          <span>Left ↑</span><span>Neck →</span><span>Right ↓</span>
+          <p>The PDF turns the neck 90° counterclockwise and the entire right side 180°.</p>
+        </div>
+      </section>}
       <div className="motif-pair">{field('Target min (cm)', 'minCm')}{field('Target max (cm)', 'maxCm')}</div>
       {d.minCm > d.maxCm && <span className="error-text">Maximum length must be at least the minimum.</span>}
-      <label>Background · {d.background}<input type="color" value={d.background} onChange={e => set({ ...d, background: e.target.value })} /></label>
+      <section className="sc-background-settings">
+        <div className="motif-color">
+          <label htmlFor="sc-background">Background</label>
+          <input type="color" id="sc-background" value={d.background} onChange={e => { setHex(null); background(e.target.value); }} />
+          <input aria-label="Background hex" value={hex ?? d.background} required pattern="#?[a-fA-F0-9]{6}" maxLength={7}
+            title="Enter a six-digit hex color" onChange={e => {
+              const value = e.target.value;
+              setHex(value);
+              if (/^#?[a-f0-9]{6}$/i.test(value)) background('#' + value.replace('#', ''));
+            }} onBlur={() => setHex(null)} />
+        </div>
+        {!!design.layers.length && <label className="motif-check">
+          <input type="checkbox" checked={match} onChange={e => setMatch(e.target.checked)} />Also recolor matching motif cells
+        </label>}
+      </section>
+      <YarnSettings design={d} set={set} />
       <footer><button type="button" className="secondary-button" onClick={close}>Cancel</button>
         <button className="primary-button" disabled={!name.trim() || !validDesign(d)}>Apply</button></footer>
     </form>
   </Dialog>;
 }
 
-export function EditCopy({ layer, design, close, apply }: Modal & { layer: Layer; design: Design; apply: (l: Layer) => void }) {
+export function EditCopy({ layer, design, close, apply }: Modal & { layer: Layer; design: Canvas; apply: (l: Layer) => void }) {
   const [m, save] = useState(() => createMotif(transformLayer(layer), layer.source.name, design.gauge));
   return <Dialog title={`Edit placement · ${layer.source.name}`} close={close}>
     <Editor motif={m} save={save} active placement />
@@ -42,7 +130,8 @@ export function EditCopy({ layer, design, close, apply }: Modal & { layer: Layer
       <button className="secondary-button" onClick={close}>Cancel</button>
       <button className="primary-button" onClick={() => {
         const { width, height, palette, rows } = m;
-        apply({ ...layer, width, turned: false, flipped: false, inverted: false, edited: { width, height, palette, rows } });
+        apply({ ...layer, width, turned: false, flipped: false, inverted: false,
+          customBack: layer.customBack ? customRows(layer, layer.customBack) : undefined, edited: { width, height, palette, rows } });
       }}>Apply edits</button></footer>
   </Dialog>;
 }
@@ -75,8 +164,8 @@ function Field({ label, value, min, max, submit }: {
     }} /></label>;
 }
 
-export function LayerSettings({ layer: l, design: d, latest, update, resize, edit }: {
-  layer: Layer; design: Design; latest?: Motif; update: (l: Layer) => void; resize: (l: Layer) => void; edit: () => void;
+export function LayerSettings({ layer: l, design: d, latest, yarns, update, resize, edit }: {
+  layer: Layer; design: Canvas; latest?: Motif; yarns?: Yarns; update: (l: Layer) => void; resize: (l: Layer) => void; edit: () => void;
 }) {
   const { height, top, right } = layerBounds(d, l);
   const warning = layerWarning(d, l);
@@ -101,7 +190,7 @@ export function LayerSettings({ layer: l, design: d, latest, update, resize, edi
       {[0, Math.floor(room / 2), room].map((x, i) => <button key={i} onClick={() => update({ ...l, x })}>{['Left', 'Center', 'Right'][i]}</button>)}
     </div>
     <div className="sc-pair">
-      <Field label="Width (stitches)" min={1} max={max} value={l.width} submit={width => resize({ ...l, width })} />
+      <Field label={l.section === 'neck' ? 'Width (cells)' : 'Width (stitches)'} min={1} max={max} value={l.width} submit={width => resize({ ...l, width })} />
       <label>Height (locked)<input value={height} readOnly /></label>
     </div>
     <div className="sc-pair sc-transforms">
@@ -117,8 +206,8 @@ export function LayerSettings({ layer: l, design: d, latest, update, resize, edi
         The bottom left corner stays in place. Other layers stay unchanged.</p>
       <footer><button className="secondary-button" onClick={() => setConfirm(false)}>Cancel</button>
         <button className="primary-button" onClick={() => {
-          update({ ...l, source: replacement.source, edited: undefined, width: replacementWidth,
-            inverted: l.inverted && replacement.source.palette.length <= 2 });
+          update(matchMonochrome({ ...l, source: replacement.source, edited: undefined, width: replacementWidth,
+            inverted: l.inverted && replacement.source.palette.length <= 2 }, d.background, yarns));
           setConfirm(false);
         }}>Replace placement</button></footer>
     </Dialog>}

@@ -23,7 +23,6 @@ export function useDocuments<T extends DocumentInfo>(database: string, currentKe
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('');
   const [failed, setFailed] = useState(false);
-  const queue = useRef(Promise.resolve());
   const revision = useRef(0);
 
   useEffect(() => {
@@ -54,13 +53,15 @@ export function useDocuments<T extends DocumentInfo>(database: string, currentKe
     open(m);
     setItems(list => [m, ...list.filter(entry => entry.id !== m.id)]);
     setStatus('Saving…');
-    queue.current = queue.current.then(async () => {
-      await transact('readwrite', store => store.put(m, m.id), database);
+    // IndexedDB serializes writes to this store. Submit immediately so a quick
+    // reload can't interrupt a change waiting on the previous JS callback.
+    void transact('readwrite', store => store.put(m, m.id), database).then(() => {
       if (ticket === revision.current) {
         setStatus('Saved in browser');
         setFailed(false);
       }
     }).catch(() => {
+      if (ticket !== revision.current) return;
       setFailed(true);
       setStatus('Save failed. Download JSON to keep changes.');
     });

@@ -1,0 +1,145 @@
+import { CLEAR, CODES, type Grid } from './motif.ts';
+import { compose, layerBounds, layerHeight, transformLayer, transformRows, validDesign, validYarns, type Design, type Layer, type Yarns } from './scarf.ts';
+import { panelSize } from './workspace.ts';
+
+// Codes index this single key on screen, in PDFs and when decoding a stitch pair.
+export const pairs = [
+  { color: '#000000', front: 'MC', back: 'CC' },
+  { color: '#FFFFFF', front: 'CC', back: 'MC' },
+  { color: '#ED999F', front: 'CC', back: 'CC' },
+  { color: '#708336', front: 'MC', back: 'MC' },
+] as const;
+
+export function instructions(index: number, side: 'A' | 'B') {
+  const { front, back } = pairs[index];
+  return side === 'A' ? `K ${front}, P ${back}` : `K ${back}, P ${front}`;
+}
+
+// Use the actual yarns unless they would make two chart symbols hard to distinguish.
+export function chartPalette(yarns: Yarns) {
+  const colors = [yarns.mc, yarns.cc, pairs[2].color, pairs[3].color];
+  const rgb = colors.map(hex => [1,3,5].map(i => parseInt(hex.slice(i,i+2),16)));
+  if (rgb.some((a,i) => rgb.slice(i+1).some(b => Math.hypot(...a.map((v,j) => v-b[j])) < 70)))
+    return pairs.map(pair => pair.color);
+  return colors;
+}
+
+export function inferYarns(d: Design, front?: string[][]): Yarns {
+  const background = d.background.toUpperCase();
+  let contrast = background === '#FFFFFF' ? '#000000' : '#FFFFFF';
+  // The settings dialog may contain an incomplete size or a layer beyond the edge.
+  if (!front && d.layers.length && validDesign(d) &&
+      !d.layers.some(l => l.visible && layerBounds(panelSize(d, l.section ?? 'canvas'), l).outside))
+    front = compose(d);
+  if (front) {
+    let base = 0, other = 0;
+    for (const row of front) for (const cell of row) {
+      const color = cell.toUpperCase();
+      if (color === background) base++;
+      else {
+        if (!other) contrast = color;
+        if (color === contrast) other++;
+      }
+    }
+    if (other) return other > base ? { mc: contrast, cc: background } : { mc: background, cc: contrast };
+  }
+  // Keep the other yarn available even when it is covered on Side A.
+  for (const l of d.layers) {
+    if (!l.visible) continue;
+    const grid = transformLayer(l);
+    const used = new Set(grid.rows.join(''));
+    const other = grid.palette.find((color, i) => used.has(CODES[i]) && color.toUpperCase() !== background);
+    if (other) { contrast = other.toUpperCase(); break; }
+  }
+  return { mc: background, cc: contrast };
+}
+
+function yarnCode(color: string, yarns: Yarns, name: string) {
+  if (color.toUpperCase() === yarns.cc.toUpperCase()) return '0';
+  if (color.toUpperCase() === yarns.mc.toUpperCase()) return '1';
+  throw new Error(`${name} uses ${color}. Match it to MC or CC in Settings or edit its colors.`);
+}
+
+export function yarnRows(grid: Grid, yarns: Yarns, name: string) {
+  const yarnByCode = new Map<string, string>([[CLEAR, CLEAR]]);
+  return grid.rows.map(line => {
+    let row = '';
+    for (const code of line) {
+      if (!yarnByCode.has(code)) yarnByCode.set(code, yarnCode(grid.palette[CODES.indexOf(code)], yarns, name));
+      row += yarnByCode.get(code);
+    }
+    return row;
+  });
+}
+
+function swap(rows: string[]) {
+  return rows.map(row => row.replace(/[01]/g, bit => bit === '1' ? '0' : '1'));
+}
+
+// Rotation, reflection and yarn swaps are their own inverses. Saving in the
+// original orientation keeps the custom face attached during later edits.
+export function customRows(layer: Layer, source: string[]) {
+  const rows = transformRows(source, layer.width, layerHeight(layer), layer.turned, layer.flipped);
+  return layer.inverted ? swap(rows) : rows;
+}
+
+export function backGrid(l: Layer, yarns: Yarns, background: string): Grid {
+  const mode = l.backMode ?? 'Standard';
+  let rows: string[];
+  if (mode === 'Custom' && l.customBack) {
+    rows = customRows(l, l.customBack);
+    // An area change or a manual role swap must not invert an existing drawing.
+    if (l.customBackground !== undefined && l.customBackground !== yarnCode(background, yarns, 'Background'))
+      rows = swap(rows);
+  } else {
+    rows = yarnRows(transformLayer(l), yarns, l.source.name);
+    if (mode !== 'Identical') rows = swap(rows);
+    // Turning the neck for knitting exchanges the axes of the reflection.
+    if (mode === 'Standard') rows = l.section === 'neck'
+      ? rows.reverse() : rows.map(line => [...line].reverse().join(''));
+  }
+  return { rows, width: l.width, height: layerHeight(l), palette: [yarns.cc, yarns.mc] };
+}
+
+function backLayer(d: Design, l: Layer, yarns: Yarns): Layer {
+  if (!l.visible) return l;
+  const size = panelSize(d, l.section ?? 'canvas');
+  const edited = backGrid(l, yarns, d.background);
+  const neck = l.section === 'neck';
+  return { ...l, edited, turned: false, flipped: false, inverted: false,
+    x: neck ? l.x : size.width - l.x - l.width,
+    bottom: neck ? size.height - l.bottom - edited.height : l.bottom };
+}
+
+export function doubleChart(d: Design, override?: Yarns) {
+  const front = compose(d);
+  const yarns = override ?? d.yarns ?? inferYarns(d, front);
+  if (!validYarns(yarns)) throw new Error('Choose two distinct yarn colors.');
+  const background = yarnCode(d.background, yarns, 'Background') === '0' ? yarns.mc : yarns.cc;
+  const backDesign: Design = { ...d, background, layers: d.layers.map(l => backLayer(d, l, yarns)) };
+  const back = compose(backDesign);
+  const counts = [0, 0, 0, 0];
+  const rows = front.map((line, r) => {
+    let row = '';
+    for (let x = 0; x < d.width; x++) {
+      const a = yarnCode(line[x], yarns, 'Front');
+      // Both faces are viewed from outside. Pair physical stitches only here.
+      const b = yarnCode(back[r][d.width - 1 - x], yarns, 'Back');
+      const index = a === '1' ? (b === '0' ? 0 : 3) : (b === '1' ? 1 : 2);
+      counts[index]++;
+      row += index;
+    }
+    return row;
+  });
+  const chart: Grid = { width: d.width, height: d.height, palette: chartPalette(yarns), rows };
+  return { backDesign, chart, counts, yarns };
+}
+
+// Convert the placement's local rows to physical PDF rows for chart navigation.
+export function knittingRange(d: Design, layer: Layer) {
+  const { layout } = d;
+  if (layout && layer.section === 'neck') return { first: layout.left + layer.x + 1, last: layout.left + layer.x + layer.width };
+  const h = layerHeight(layer);
+  const last = layer.section === 'right' ? d.height - layer.bottom : layer.bottom + h;
+  return { first: last - h + 1, last };
+}

@@ -2,18 +2,43 @@ import { memo, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, 
 import { ChartGuides } from './GuideLayer';
 import { labelIndices } from './chartGuides';
 import { MotifPixels } from './MotifCanvas';
-import { layerBounds, layerHeight, maxLayerWidth, transformLayer, type Design, type Layer } from './scarf';
-import type { Motif } from './motif';
+import { layerBounds, layerHeight, maxLayerWidth, panelCanvas, transformLayer, type Canvas, type Design, type Layer } from './scarf';
+import { panelNames, rowRange, type Panel } from './workspace';
+import type { Grid, Motif } from './motif';
+import { instructions } from './doubleKnitting';
 
-export type BoardHandle = { jump: (row: number) => void; center: () => number };
+type Point = { x: number; bottom: number };
+type Zoom = number | 'width' | 'full';
+export type BoardHandle = {
+  jump: (row: number, panel: Panel, x?: number) => void;
+  center: (panel: Panel) => Point | undefined;
+};
 type Props = {
-  design: Design; selected: string | null; select: (id: string | null) => void;
+  readOnly?: boolean; chart?: Grid; startRow?: number;
+  design: Design; panel: Panel; selected: string | null; select: (panel: Panel, id: string | null) => void;
   update: (layer: Layer) => void; resize: (layer: Layer) => void;
-  dragged: Motif | null; drop: (motif: Motif, x: number, bottom: number) => void;
+  dragged: Motif | null; drop: (motif: Motif, panel: Panel, x: number, bottom: number) => void;
   ref: Ref<BoardHandle>;
 };
 
-const LayerImage = memo(function LayerImage({ layer, design }: { layer: Layer; design: Design }) {
+type PaneHandle = {
+  center: () => Point;
+  jump: (row: number, x?: number) => void;
+  unit: number;
+  offset: () => number;
+  follow: (distance: number) => void;
+  transfer: (x: number, y: number, layer: Layer) => Layer | undefined;
+};
+
+type PaneProps = Pick<Props, 'selected' | 'update' | 'resize' | 'dragged' | 'drop' | 'select' | 'panel' | 'readOnly' | 'chart' | 'startRow'> & {
+  inspect: (text: string) => void;
+  design: Canvas; ref: Ref<PaneHandle>; zoom: Zoom; knit: boolean; guides: boolean;
+  compact: boolean; fullHeight: number; sync: (offset: number) => void;
+  cross: (x: number, y: number, layer: Layer) => Layer | undefined;
+  preview: Layer | null; setPreview: (l: Layer | null) => void;
+};
+
+const LayerImage = memo(function LayerImage({ layer, design }: { layer: Layer; design: Canvas }) {
   const { source, edited, width, turned, flipped, inverted } = layer;
   const pixels = useMemo(() => transformLayer(layer), [source, edited, width, turned, flipped, inverted]);
   const { top, height } = layerBounds(design, layer);
@@ -23,13 +48,13 @@ const LayerImage = memo(function LayerImage({ layer, design }: { layer: Layer; d
   </div>;
 });
 
-function Artwork({ design }: { design: Design }) {
+function Artwork({ design, chart }: { design: Canvas; chart?: Grid }) {
   return <div className="sc-artwork" style={{ background: design.background }}>
-    {design.layers.map(l => l.visible && <LayerImage key={l.id} layer={l} design={design} />)}
+    {chart ? <MotifPixels grid={chart} /> : design.layers.map(l => l.visible && <LayerImage key={l.id} layer={l} design={design} />)}
   </div>;
 }
 
-function hitTest(d: Design, x: number, y: number) {
+function hitTest(d: Canvas, x: number, y: number) {
   for (let i = d.layers.length - 1; i >= 0; i--) {
     const l = d.layers[i];
     const { top, height } = layerBounds(d, l);
@@ -39,52 +64,90 @@ function hitTest(d: Design, x: number, y: number) {
 }
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-const left = 46, top = 46;
 
-export function ScarfBoard({ design, selected, select, update, resize, dragged, drop, ref }: Props) {
+function Pane({ design, panel, selected, select, update, resize, dragged, drop, ref, zoom, knit, guides, readOnly, chart, inspect, startRow,
+  compact, fullHeight, sync, cross, preview, setPreview }: PaneProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
-  const scrollRow = useRef(1);
+  const scrollRow = useRef(startRow ?? 1);
+  const followTarget = useRef<number | null>(null);
   const start = useRef<{ id: number; x: number; y: number; layer: Layer; scale: boolean } | null>(null);
-  const [preview, setPreview] = useState<Layer | null>(null);
-  const [target, setTarget] = useState<{ x: number; bottom: number } | null>(null);
+  const [target, setTarget] = useState<Point | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [view, setView] = useState({ top: 0, height: 1 });
-  const [zoom, setZoom] = useState<number | 'width' | 'full'>('width');
-  const [guides, setGuides] = useState(true);
-  const [knit, setKnit] = useState(false);
-  const [go, setGo] = useState('');
   const { width, height } = design;
+  const left = compact && height < 1000 ? 36 : 46;
+  const top = compact && panel === 'neck' && zoom === 'full' && width > 80 ? 24 : 46;
   const ratio = knit ? design.gauge.stitches / design.gauge.rows : 1;
-  const fit = Math.max(1, Math.min(32, Math.floor((size.w - 2 * left - 20) / width)));
-  const unit = zoom === 'width' ? fit : zoom === 'full' ? Math.min(fit, Math.max(1, size.h - 2 * top - 8) / height / ratio) : zoom;
+  const fit = Math.max(.1, Math.min(32, (size.w - 2 * left - 20) / width));
+  const fitHeight = Math.max(1, size.h - 2 * top - 8) / fullHeight / ratio;
+  const limit = zoom === 'full' ? Math.min(fit, fitHeight) : fit;
+  const unit = typeof zoom === 'number' ? zoom : limit >= 4 ? Math.floor(limit) : limit;
   const rowHeight = unit * ratio;
   const w = width * unit, h = height * rowHeight;
-  const shown = preview ? { ...design, layers: design.layers.map(l => l.id === preview.id ? preview : l) } : design;
+  let shown = design;
+  if (preview) {
+    const here = (preview.section ?? 'canvas') === panel;
+    const layers = design.layers.slice();
+    const index = layers.findIndex(l => l.id === preview.id);
+    if (index >= 0) layers.splice(index, 1, ...here ? [preview] : []);
+    else if (here) layers.push(preview);
+    shown = { ...design, layers };
+  }
   const active = shown.layers.find(l => l.id === selected && l.visible);
   const cols = useMemo(() => Array.from({ length: width }, (_, i) => width - i), [width]);
   const rows = useMemo(() => Array.from({ length: height }, (_, i) => height - i), [height]);
   const fontSize = Math.min(16, Math.max(12, unit * .68));
   const spacing = Math.ceil((String(width).length * fontSize * .58 + 2) / unit);
-  const shownCols = useMemo(() => spacing > 2 ? labelIndices(cols, spacing) : undefined, [cols, spacing]);
+  const lanes = spacing === 2 && top >= 40 ? 2 : 1;
+  const shownCols = useMemo(() => spacing > lanes ? labelIndices(cols, spacing) : undefined, [cols, spacing, lanes]);
   // At fit width, 12px digits fit an 11px row without skipping odd rows.
   const shownRows = useMemo(() => rowHeight < fontSize * .9 ? labelIndices(rows, Math.ceil(fontSize / rowHeight)) : undefined, [rows, rowHeight, fontSize]);
 
+  function offset() {
+    const el = viewport.current!;
+    return el.scrollHeight - el.clientHeight - el.scrollTop;
+  }
   function syncScroll() {
     const el = viewport.current!;
     if (!size.w || !el.clientHeight) return;
     const visible = Math.min(1, el.clientHeight / h);
-    const offset = clamp((el.scrollTop - top) / h, 0, 1 - visible);
-    setView({ top: offset, height: visible });
-    if (visible < 1) scrollRow.current = (1 - offset - visible / 2) * height;
+    const position = clamp((el.scrollTop - top) / h, 0, 1 - visible);
+    if (!compact) setView({ top: position, height: visible });
+    if (visible < 1) scrollRow.current = (1 - position - visible / 2) * height;
   }
-  function jump(row: number) {
+  function jump(row: number, x?: number) {
     const el = viewport.current!;
     scrollRow.current = row;
     el.scrollTop = top + (height - row + .5) * rowHeight - el.clientHeight / 2;
+    if (x !== undefined) el.scrollLeft = left + x * unit - el.clientWidth / 2;
     syncScroll();
   }
-  useImperativeHandle(ref, () => ({ jump, center: () => Math.round(scrollRow.current) }));
+  function at(x: number, y: number, cols: number, rows: number) {
+    const rect = sheet.current!.getBoundingClientRect();
+    return {
+      x: clamp(Math.round((x - rect.left) / unit - cols / 2), 0, Math.max(0, width - cols)),
+      bottom: clamp(Math.round((rect.bottom - y) / rowHeight - rows / 2), 0, Math.max(0, height - rows)),
+    };
+  }
+  useImperativeHandle(ref, () => ({
+    jump, unit, offset,
+    center() {
+      const box = viewport.current!.getBoundingClientRect();
+      return at(box.left + box.width / 2, box.top + box.height / 2, 0, 0);
+    },
+    follow(distance) {
+      const el = viewport.current!;
+      el.scrollTop = el.scrollHeight - el.clientHeight - distance;
+      // The follower can hit its own end first. Do not echo that clamped offset.
+      followTarget.current = el.scrollTop;
+    },
+    transfer(x, y, layer) {
+      const box = viewport.current!.getBoundingClientRect();
+      if (panel === 'canvas' || x < box.left || y < box.top || x >= box.right || y >= box.bottom) return;
+      return { ...layer, section: panel, ...at(x, y, layer.width, layerHeight(layer)) };
+    },
+  }));
   useLayoutEffect(() => {
     const el = viewport.current!;
     const observer = new ResizeObserver(() => {
@@ -95,18 +158,25 @@ export function ScarfBoard({ design, selected, select, update, resize, dragged, 
   }, []);
   useLayoutEffect(() => {
     if (!size.w) return;
-    jump(scrollRow.current);
+    jump(panel === 'neck' ? height / 2 : scrollRow.current);
     const el = viewport.current!;
     el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-  }, [size, height, unit, rowHeight]);
+  }, [size, height, unit, rowHeight, panel, top]);
 
   function begin(e: PointerEvent<HTMLDivElement>) {
     if (e.button || start.current) return;
     const box = sheet.current!.getBoundingClientRect();
+    const x = Math.floor((e.clientX - box.left) / unit);
+    const y = Math.floor((e.clientY - box.top) / rowHeight);
+    if (chart) {
+      const code = chart.rows[y]?.[x];
+      if (code) inspect(`Row ${height-y} · Stitch ${width-x} · A ${instructions(+code, 'A')} · B ${instructions(+code, 'B')}`);
+      return;
+    }
     const scale = (e.target as Element).classList.contains('sc-grip');
-    const layer = scale ? active : hitTest(design, Math.floor((e.clientX - box.left) / unit), Math.floor((e.clientY - box.top) / rowHeight));
-    select(layer?.id ?? null);
-    if (!layer) return;
+    const layer = scale ? active : hitTest(design, x, y);
+    select(panel, layer?.id ?? null);
+    if (!layer || readOnly) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     start.current = { id: e.pointerId, x: e.clientX, y: e.clientY, layer, scale };
@@ -118,6 +188,8 @@ export function ScarfBoard({ design, selected, select, update, resize, dragged, 
     const dy = Math.round((s.y - e.clientY) / rowHeight);
     const l = s.layer;
     if (s.scale) return { ...l, width: clamp(l.width + dx, 1, maxLayerWidth(l)) };
+    const moved = cross(e.clientX, e.clientY, l);
+    if (moved) return moved;
     return { ...l, x: clamp(l.x + dx, 1 - l.width, width - 1), bottom: clamp(l.bottom + dy, 1 - layerHeight(l), height - 1) };
   }
   function stop(e: PointerEvent<HTMLDivElement>, cancel = false) {
@@ -128,44 +200,32 @@ export function ScarfBoard({ design, selected, select, update, resize, dragged, 
     setPreview(null);
     if (cancel) return;
     if (s.scale && s.layer.width !== next.width) resize(next);
-    else if (s.layer.x !== next.x || s.layer.bottom !== next.bottom) update(next);
+    else if (s.layer.section !== next.section || s.layer.x !== next.x || s.layer.bottom !== next.bottom) update(next);
   }
   function dropTarget(e: DragEvent, motif: Motif) {
-    const rect = sheet.current!.getBoundingClientRect();
-    const x = Math.round((e.clientX - rect.left) / unit - motif.width / 2);
-    const bottom = Math.round((rect.bottom - e.clientY) / rowHeight - motif.height / 2);
-    return { x: clamp(x, 0, Math.max(0, width - motif.width)), bottom: clamp(bottom, 0, Math.max(0, height - motif.height)) };
+    return at(e.clientX, e.clientY, motif.width, motif.height);
   }
-  return <main className="sc-board">
-    <div className="sc-board-bar">
-      <div className="sc-group">
-        <button aria-pressed={zoom === 'width'} onClick={() => setZoom('width')}>Fit width</button>
-        <button aria-pressed={zoom === 'full'} onClick={() => setZoom('full')}>Full</button>
-        <button aria-label="Zoom out" disabled={unit <= 1} onClick={() => setZoom(Math.max(1, Math.floor(unit * .8)))}>−</button>
-        <button aria-label="Zoom in" disabled={unit >= 40} onClick={() => setZoom(Math.min(40, Math.max(2, Math.ceil(unit * 1.25))))}>+</button>
-      </div>
-      <div className="sc-group">
-        <button aria-pressed={guides} onClick={() => setGuides(!guides)}>Grid</button>
-        <button aria-pressed={knit} onClick={() => setKnit(!knit)}>Knit ratio</button>
-      </div>
-    </div>
-    <div className="sc-body">
-      <div className="sc-scroll" ref={viewport} onScroll={syncScroll}
+  return <div className="sc-body">
+      <div className="sc-scroll" ref={viewport} aria-label={panelNames[panel] + ' grid'} onScroll={e => {
+        syncScroll();
+        if (e.currentTarget.scrollTop !== followTarget.current) sync(offset());
+        followTarget.current = null;
+      }}
         onDragOver={e => { if (dragged) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setTarget(dropTarget(e, dragged)); } }}
         onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTarget(null); }}
         onDrop={e => {
           e.preventDefault();
-          if (dragged) { const p = dropTarget(e, dragged); drop(dragged, p.x, p.bottom); }
+          if (dragged) { const p = dropTarget(e, dragged); drop(dragged, panel, p.x, p.bottom); }
           setTarget(null);
         }}>
         <div className="sc-paper" style={{ width: w + left * 2, height: h + top * 2 }}>
           <div className="sc-sheet" ref={sheet} style={{ left, top, width: w, height: h }}
             onPointerDown={begin} onPointerMove={e => { if (start.current) setPreview(motion(e)); }}
             onPointerUp={e => stop(e)} onPointerCancel={e => stop(e, true)} onLostPointerCapture={e => stop(e, true)}>
-            <Artwork design={shown} />
+            <Artwork design={shown} chart={chart} />
             {active && <div className={`sc-selection${layerBounds(shown, active).outside ? ' invalid' : ''}`}
               style={{ left: active.x * unit, bottom: active.bottom * rowHeight, width: active.width * unit, height: layerHeight(active) * rowHeight }}>
-              <span className="sc-grip" title="Drag horizontally to resize" />
+              {!readOnly && <span className="sc-grip" title="Drag horizontally to resize" />}
             </div>}
             {dragged && target && <div className="sc-target" style={{ left: target.x * unit, bottom: target.bottom * rowHeight, width: dragged.width * unit, height: dragged.height * rowHeight }}>
               <MotifPixels grid={dragged} />
@@ -173,22 +233,125 @@ export function ScarfBoard({ design, selected, select, update, resize, dragged, 
           </div>
           {guides && <svg className="motif-overlay" width="100%" height="100%" aria-hidden="true">
             <ChartGuides colNumbers={cols} rowNumbers={rows} unit={unit} rowHeight={rowHeight} left={left} top={top}
-              fontSize={fontSize} lanes={spacing === 2 ? 2 : 1} grid={Math.min(unit, rowHeight) >= 4} shownRows={shownRows} shownCols={shownCols} />
+              fontSize={fontSize} lanes={lanes} grid={Math.min(unit, rowHeight) >= 4} shownRows={shownRows} shownCols={shownCols} />
           </svg>}
         </div>
       </div>
-      <div className="sc-map" title="Click to navigate the scarf" onClick={e => {
+      {!compact && panel !== 'neck' && <div className="sc-map" title="Click to navigate the chart" onClick={e => {
         const box = e.currentTarget.getBoundingClientRect();
         jump(Math.round((box.bottom - e.clientY) / box.height * height));
       }}>
-        <Artwork design={shown} />
+        <Artwork design={shown} chart={chart} />
         <div className="sc-window" style={{ top: view.top * 100 + '%', height: view.height * 100 + '%' }} />
+      </div>}
+    </div>;
+}
+
+export function ScarfBoard({ design, panel, selected, select, update, resize, dragged, drop, ref, readOnly, chart, startRow }: Props) {
+  const panes = useRef<Partial<Record<Panel, PaneHandle | null>>>({});
+  const [preview, setPreview] = useState<Layer | null>(null);
+  const [sideZoom, setSideZoom] = useState<Zoom>('width');
+  const [neckZoom, setNeckZoom] = useState<Zoom>('full');
+  const [chartZoom, setChartZoom] = useState<Zoom>('width');
+  const [zoom, setZoom] = chart ? [chartZoom, setChartZoom]
+    : panel === 'neck' ? [neckZoom, setNeckZoom] : [sideZoom, setSideZoom];
+  const [guides, setGuides] = useState(true);
+  const [knit, setKnit] = useState(false);
+  const [linked, link] = useState(true);
+  const [single, expand] = useState(false);
+  const [go, setGo] = useState('');
+  const [inspected, inspect] = useState('');
+  useLayoutEffect(() => { inspect(''); }, [chart]);
+  useLayoutEffect(() => { setGo(''); }, [panel, !!chart]);
+  const { layout } = design;
+  const compact = !!layout && !single;
+  const active = design.layers.find(l => l.id === selected);
+  const panels: Panel[] = compact ? ['neck', 'left', 'right'] : [panel];
+  const canvas = panelCanvas(design, panel);
+
+  function sync(from: Panel, offset: number) {
+    if (from === 'left' || from === 'right') panes.current[from === 'left' ? 'right' : 'left']?.follow(offset);
+  }
+  useImperativeHandle(ref, () => ({
+    jump: (row, key, x) => panes.current[key]?.jump(row, x),
+    center: key => panes.current[key]?.center(),
+  }));
+  useLayoutEffect(() => {
+    if (single && active) panes.current[panel]?.jump(active.bottom + layerHeight(active) / 2, active.x + active.width / 2);
+  }, [panel, single]);
+
+  function changeZoom(factor: number) {
+    const base = panes.current[panel]?.unit ?? 1;
+    setZoom(clamp(factor > 1 ? Math.ceil(base * factor) : Math.floor(base * factor), 1, 40));
+  }
+
+  function renderPane(key: Panel) {
+    const local = panelCanvas(design, key);
+    const range = layout && key !== 'canvas' ? rowRange(layout, key) : null;
+    const length = layout && key !== 'canvas' ? layout[key] : design.height;
+    // On returning from the print view, reopen the selected motif at its local row.
+    const follow = key === panel || (compact && linked && key !== 'neck' && panel !== 'neck');
+    const initialRow = active && follow ? active.bottom + layerHeight(active) / 2 : startRow;
+    return <section key={chart ? 'combined' : key} data-panel={key} className={`sc-pane${key === panel ? ' current' : ''}`}
+      onPointerDownCapture={() => { if (panel !== key) select(key, null); }}>
+      {range && <div className="sc-pane-head">
+        <button className="sc-activate" aria-label={`Edit ${panelNames[key]}`} aria-pressed={panel === key}
+          onClick={() => select(key, null)}>
+          <strong>{panelNames[key]}</strong>
+          <span>{length} rows · {+(length * 10 / design.gauge.rows).toFixed(1)} cm</span>
+          <span className="sc-output">PDF {range.first}–{range.last}</span>
+        </button>
+        <button className="sc-expand" aria-label={single ? 'Show all sections' : `Expand ${panelNames[key]}`}
+          title={single ? 'Show all sections' : 'Expand section'} onClick={() => {
+            if (panel !== key) select(key, null);
+            expand(!single);
+            if (key === 'neck') setNeckZoom('full');
+            else setSideZoom('width');
+          }}>{single ? 'Show all' : '⤢'}</button>
+      </div>}
+      <Pane ref={handle => { panes.current[key] = handle; }} panel={key} design={local}
+        {...{ selected, select, resize, dragged, drop, guides, knit, compact, preview, setPreview, readOnly, chart, inspect }}
+        startRow={initialRow} zoom={chart ? chartZoom : key === 'neck' ? neckZoom : sideZoom}
+        fullHeight={compact && key !== 'neck' ? Math.max(layout!.left, layout!.right) : local.height}
+        sync={offset => { if (linked && compact) sync(key, offset); }}
+        update={layer => {
+          if (layer.section && layer.section !== key) select(layer.section, layer.id);
+          update(layer);
+        }}
+        cross={(x,y,l) => {
+          for (const other of panels) {
+            if (other === key) continue;
+            const result = panes.current[other]?.transfer(x, y, l);
+            if (result) return result;
+          }
+        }} />
+    </section>;
+  }
+  return <main className={readOnly ? 'sc-board dk-preview' : 'sc-board'}>
+    <div className="sc-board-bar">
+      <div className="sc-group">
+        <button aria-pressed={zoom === 'width'} onClick={() => setZoom('width')}>Fit width</button>
+        <button aria-pressed={zoom === 'full'} onClick={() => setZoom('full')}>Full</button>
+        <button aria-label="Zoom out" disabled={zoom === 1} onClick={() => changeZoom(.8)}>−</button>
+        <button aria-label="Zoom in" disabled={zoom === 40} onClick={() => changeZoom(1.25)}>+</button>
+      </div>
+      {compact && <label className="motif-check"><input type="checkbox" checked={linked} onChange={e => {
+        link(e.target.checked);
+        const from = panel === 'right' ? 'right' : 'left';
+        if (e.target.checked) sync(from, panes.current[from]?.offset() ?? 0);
+      }} />Sync scroll</label>}
+      <div className="sc-group">
+        <button aria-pressed={guides} onClick={() => setGuides(!guides)}>Grid</button>
+        <button aria-pressed={knit} onClick={() => setKnit(!knit)}>Knit ratio</button>
       </div>
     </div>
+    <div className={compact ? 'sc-panels' : 'sc-single'}>{panels.map(renderPane)}</div>
     <div className="sc-board-bar sc-bottom">
-      <span>{active ? `Rows ${active.bottom + 1}–${active.bottom + layerHeight(active)} · ${active.width} × ${layerHeight(active)}` : 'Drop a motif or click to add'}</span>
-      <form onSubmit={e => { e.preventDefault(); if (go) jump(+go); }}>
-        <input type="number" aria-label="Go to row" placeholder="Row" min={1} max={height} value={go} onChange={e => setGo(e.target.value)} />
+      <span aria-live="polite">{layout && <strong>{panelNames[panel]} · </strong>}
+        {active ? `Rows ${active.bottom + 1}–${active.bottom + layerHeight(active)} · ${active.width} × ${layerHeight(active)}`
+          : chart ? inspected || 'Click a pair for both knitting instructions' : readOnly ? 'Select a motif to edit its back' : 'Drop a motif or click to add'}</span>
+      <form onSubmit={e => { e.preventDefault(); if (go) panes.current[panel]?.jump(+go); }}>
+        <input type="number" aria-label="Go to row" placeholder="Row" min={1} max={canvas.height} value={go} onChange={e => setGo(e.target.value)} />
         <button>Go</button>
       </form>
     </div>

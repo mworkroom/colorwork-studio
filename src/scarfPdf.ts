@@ -1,18 +1,46 @@
 import { isTenMark, labelIndices } from './chartGuides';
 import { compose, currentDesign, PAGE_ROWS, splitPages, type Scarf } from './scarf';
 import { fileSafeName } from './storage';
+import { doubleChart, instructions } from './doubleKnitting';
+import type { Yarns } from './scarf';
+import type { jsPDF as Pdf } from 'jspdf';
+
+function drawKey(pdf: Pdf, yarns: Yarns, palette: string[], y: number) {
+  pdf.setLineWidth(.5);
+  pdf.setDrawColor('#98A3AE');
+  pdf.setTextColor('#223649');
+  pdf.setFontSize(9);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text('DOUBLE KNITTING', 24, y + 8);
+  [yarns.mc, yarns.cc].forEach((hex, i) => {
+    const x = 122 + i * 89;
+    pdf.setFillColor(hex);
+    pdf.rect(x, y, 10, 10, 'FD');
+    pdf.text(`${i ? 'CC' : 'MC'} ${hex.toUpperCase()}`, x + 14, y + 8);
+  });
+  pdf.setFont('helvetica', 'normal');
+  pdf.text('Side A   right to left     /     Side B   left to right', 571, y + 8, { align: 'right' });
+  palette.forEach((color, i) => {
+    const x = 24 + i * 139;
+    pdf.setFillColor(color);
+    pdf.rect(x, y + 21, 19, 19, 'FD');
+    pdf.text(`Side A    ${instructions(i, 'A')}`, x + 27, y + 27);
+    pdf.text(`Side B    ${instructions(i, 'B')}`, x + 27, y + 39);
+  });
+}
 
 export async function saveScarfPdf(project: Scarf) {
   const d = currentDesign(project);
-  const pixels = compose(d);
+  const proof = d.doubleKnit ? doubleChart(d) : undefined;
+  const pixels = proof ? proof.chart.rows.map(row => Array.from(row, c => proof.chart.palette[+c])) : compose(d);
   const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({ format: 'a4', unit: 'pt', orientation: 'portrait', compress: true, precision: 4 });
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
-  const cell = Math.min(8, (pageWidth - 96) / d.width);
+  const cell = Math.min(proof ? 7.4 : 8, (pageWidth - 96) / d.width);
   const left = (pageWidth - d.width * cell) / 2;
   const right = pageWidth - left;
-  const bottom = (pageHeight + PAGE_ROWS * 8) / 2;
+  const bottom = proof ? pageHeight - 94 : (pageHeight + PAGE_ROWS * 8) / 2;
   const pages = splitPages(d.height);
   const columns = Array.from({ length: d.width }, (_, i) => d.width - i);
   const spacing = Math.ceil((String(d.width).length * 4 + 1) / cell);
@@ -35,7 +63,7 @@ export async function saveScarfPdf(project: Scarf) {
     pdf.setFontSize(9);
     pdf.setTextColor('#354553');
     pdf.text(`Rows ${first} - ${last}`, pageWidth - 24, 14, { align: 'right' });
-    pdf.text(`${d.width} stitches x ${d.height} rows`, 24, pageHeight - 9);
+    pdf.text(`${d.width} ${proof ? 'pairs' : 'stitches'} x ${d.height} rows`, 24, pageHeight - 9);
     pdf.text(`${i + 1} / ${pages.length}`, pageWidth - 24, pageHeight - 9, { align: 'right' });
 
     // Runs keep solid backgrounds small while preserving each stitch exactly.
@@ -79,6 +107,7 @@ export async function saveScarfPdf(project: Scarf) {
         }
       });
     }
+    if (proof) drawKey(pdf, proof.yarns, proof.chart.palette, bottom + 26);
   });
-  pdf.save(`${fileSafeName(project.name)}-${fileSafeName(d.name)}.pdf`);
+  pdf.save(`${fileSafeName(project.name)}-${fileSafeName(d.name)}${proof ? '-double' : ''}.pdf`);
 }

@@ -49,6 +49,90 @@
 .sc-save .motif-backup h2{font-size:15px}
 .sc-save .motif-actions button{white-space:normal;padding:6px 8px}
 .sc-board{min-height:0;min-width:0;display:flex;flex-direction:column}
+.sc-single,.sc-panels{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.sc-panels{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(164px,34%) minmax(0,1fr);gap:10px;background:#edf1f4;padding:0 10px 10px}
+.sc-pane{display:flex;flex-direction:column;min-width:0;min-height:0;background:white}
+.sc-panels .sc-pane{border:1px solid #cdd5dc;border-radius:8px;overflow:hidden}
+.sc-panels .sc-pane.current{border-color:#3576b6;box-shadow:0 0 0 1px #3576b6}
+.sc-panels .sc-pane[data-panel=neck]{grid-column:1/-1}
+.sc-panels .sc-body{padding:0;background:#f6f8fa;border-bottom:none}
+.sc-single [data-panel=neck] .sc-body{padding:0}
+.sc-pane-head,.sc-activate{display:flex;align-items:center}
+.sc-pane-head{padding:0 8px;gap:4px;min-height:38px}
+.sc-pane-head button{border:none;background:none;color:#364e64;min-height:34px}
+.sc-pane.current .sc-pane-head{background:#eaf3fc}
+.sc-pane.current .sc-activate strong{color:#155eaa}
+.sc-activate{flex:1;gap:12px;min-width:0}
+.sc-activate strong{font-size:16px;color:#1e2934}
+.sc-activate span{font-size:14px;font-variant-numeric:tabular-nums}
+.sc-output{margin-left:auto}
+.sc-pane-head .sc-expand{display:grid;place-items:center;font-weight:600;border-radius:5px;padding:0 9px}
+.sc-panels .sc-expand{font-size:22px}
+.sc-expand:hover,.sc-activate:hover strong{color:#155eaa}
+.sc-panel-tabs{margin-top:12px}
+.sc-panel-tabs button{flex:1}
+.motifs .sc-move{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.motifs .sc-move select{width:46%}
+.motif-dialog:has(.sc-project-form){width:min(540px,94vw)}
+.motif-dialog .sc-project-form{gap:14px}
+.sc-kinds,.sc-three{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sc-kinds button{display:grid;gap:6px;border:1px solid #c6d0d9;background:white;border-radius:8px;text-align:left;padding:12px;font-size:14px;white-space:normal;color:#536474}
+.sc-kinds strong{font-size:16px;color:#1f2e39}
+.sc-kinds button[aria-pressed=true]{border-color:#2168ac;box-shadow:inset 0 0 0 1px #2168ac;background:#eff6fd}
+.sc-total{display:grid;align-content:center;gap:4px;padding:0 12px;font-size:15px;color:#3d546a}
+.sc-total strong{font-size:17px;color:#1f2e39}
+.sc-lengths{display:grid;gap:12px;border-block:1px solid var(--line);padding:12px 0}
+.sc-three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sc-three span,.sc-lengths>span{font-size:14px;font-weight:400}
+.dk-bar,.dk-yarn-list>div,.dk-yarns,.dk-pairs>div,.dk-faces{display:flex;align-items:center;gap:10px}
+.dk-bar{padding:8px 22px;border-bottom:1px solid var(--line);gap:16px;background:#f5f8fb;color:#42576b;font-size:14px;flex-wrap:wrap}
+.dk-bar .motif-link{margin-left:auto}
+.dk-preview .sc-sheet,.dk-preview .sc-sheet:active{cursor:pointer;touch-action:auto}
+.sc-artwork>.motif-pixels{background:transparent;width:100%;height:100%}
+.sc-project-form .dk-settings{grid-column:1;min-width:0}
+.dk-settings p{font-size:14px;line-height:1.4;color:#495e6d;margin:0}
+.dk-yarns{margin:10px 0 4px;flex-wrap:wrap}
+.motifs .dk-yarns label{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.motifs .dk-yarns input[type=color]{width:42px;height:34px;cursor:pointer;padding:2px}
+.dk-key{flex:1;font-size:14px;color:#273847;margin-bottom:16px}
+.dk-yarn-list{display:grid;gap:8px;margin:14px 0 26px}
+.dk-yarn-list i,.dk-pairs i{width:22px;height:22px;border:1px solid #9ca9b4;border-radius:4px;flex:none}
+.dk-yarn-list span{font-variant-numeric:tabular-nums;color:var(--muted)}
+.dk-pairs{margin:10px 0 14px}
+.dk-pairs>div{display:grid;grid-template-columns:24px 1fr 1fr;gap:6px;border-bottom:1px solid var(--line);padding:9px 0;line-height:1.4}
+.dk-pairs>div:first-child{color:#3c5669}
+.sc-layout .dk-count{font-weight:600;color:#344e61}
+.dk-options{border-block:1px solid var(--line);padding:12px 0;margin:10px 0 14px}
+.motifs .dk-options label{display:flex;align-items:center;justify-content:space-between}
+.motifs .dk-options select{width:50%}
+.dk-options .motif-heading,.dk-faces{font-size:14px;color:#43596d}
+.dk-faces{margin:12px 0}
+.dk-faces div{flex:1;min-width:0;text-align:center}
+.dk-faces canvas{object-fit:contain;display:block;width:100%;height:96px;margin-bottom:5px;border:1px solid #cbd3da;border-radius:5px}
+.motifs .dk-back-footer select{width:min(200px,100%)}
+.dk-back-footer p{flex-basis:100%;margin:0}
+@media(max-width:1140px){
+  .dk-pairs>div{gap:4px;grid-template-columns:20px 1fr 1fr;font-size:13px}
+  .dk-pairs i{width:18px;height:18px}
+}
+@media(max-width:930px){
+  .dk-bar{padding:10px 12px;gap:8px}
+  .dk-bar span{display:none}
+  .dk-key{margin-bottom:8px}
+}
+.sc-assembly{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px;line-height:1.45;color:#4d6172}
+.sc-assembly strong{flex-basis:100%;font-size:15px;color:#253849}
+.sc-assembly p{margin:0}
+.sc-project-form footer{position:sticky;bottom:0;background:white;padding-block:8px}
+@media(min-width:850px){
+  .motif-dialog:has(.sc-lengths){width:min(900px,94vw)}
+  .sc-project-form:has(.sc-lengths){grid-template-columns:1fr 1.12fr;column-gap:22px;align-items:start}
+  .sc-project-form .sc-kinds,.sc-project-form footer{grid-column:1/-1}
+  .sc-project-form:has(.sc-lengths)>:is(.motif-pair,label,.error-text){grid-column:1}
+  .sc-project-form .sc-lengths{grid-column:2;grid-row:1/span 5;border:0;padding:0 0 0 22px;border-left:1px solid var(--line);gap:18px}
+  .sc-project-form:has(.sc-kinds) .sc-lengths{grid-row-start:2}
+  .sc-assembly{border-top:1px solid var(--line);padding-top:16px}
+}
 .sc-board-bar{padding:12px 16px;justify-content:space-between;flex-wrap:wrap}
 .sc-board-bar button,.sc-group button,.sc-layer-actions button,.sc-transforms button{border:1px solid #cad2d9;padding:7px 11px;background:#fff;border-radius:6px;min-height:38px;font-weight:600;color:#27343e}
 .sc-board-bar button:hover,.sc-group button:hover,.sc-layer-actions button:hover,.sc-transforms button:hover{background:#edf2f5}
@@ -71,7 +155,12 @@
 .sc-bottom{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
 .sc-bottom input[type=number]{width:86px;height:38px}
 .sc-inspector{border-left:1px solid var(--line)}
-.sc-color{width:24px;height:24px;border:1px solid #b5bfc6;border-radius:5px}
+.sc-color{width:22px;height:22px;border:1px solid #b5bfc6;border-radius:5px}
+.motifs .sc-background{display:flex;align-items:center;gap:6px;background:white;border:1px solid #cad2d9;border-radius:6px;padding:5px 8px;color:#315973;font-size:14px;font-weight:600}
+.motifs .sc-background:hover{background:#edf2f5}
+.sc-background-settings{display:grid;gap:8px;grid-column:1}
+.sc-background-settings .motif-color{margin:0}
+.motifs .sc-background-settings input[aria-label="Background hex"]{width:108px}
 .sc-layers{max-height:clamp(142px,24vh,330px);overflow:auto;margin:14px 0}
 .sc-row{border:1px solid transparent;border-radius:7px;padding-right:9px;gap:4px}
 .sc-row.selected{background:#eef3f7;border-color:#cad7e1}
@@ -104,6 +193,14 @@
   .sc-body{gap:8px;padding-right:10px}
   .sc-map{width:28px}
 }
+@media(max-width:1540px){
+  .sc-panels .sc-output{display:none}
+}
+@media(max-width:1140px){
+  .sc-activate{gap:6px;padding:0}
+  .sc-panels .sc-pane-head{padding:0 4px}
+  .sc-board-bar{gap:6px}
+}
 @media(max-width:1100px){
   .sc-layout{grid-template-columns:216px minmax(0,1fr) 282px}
   .sc-library,.sc-inspector{padding:12px}
@@ -126,4 +223,16 @@
   .sc-board .sc-group button{font-size:14px}
   .composer .motif-dialog .motif-layout{height:auto}
   .sc-save .motif-backup{padding:0}
+  .sc-board:has(.sc-panels){height:max(720px,88dvh)}
+}
+@media(max-width:600px){
+  .sc-panels{gap:6px;padding:0 5px 6px}
+  .sc-panels .sc-activate{flex-direction:column;align-items:flex-start;gap:1px;padding-block:5px}
+  .sc-pane-head{min-height:48px}
+  .sc-activate .sc-output{display:none}
+  .sc-panels .sc-activate span{font-size:12px;white-space:normal;text-align:left}
+  .sc-three{gap:5px}
+  .sc-three span{font-size:12px}
+  .sc-kinds button{padding:9px}
+  .motifs .sc-expand{padding:2px 5px}
 }

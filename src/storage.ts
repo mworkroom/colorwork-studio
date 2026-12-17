@@ -2,16 +2,27 @@ import type { Project } from './model';
 
 const DB_NAME = 'colorwork-studio';
 const STORE = 'projects';
+const connections = new Map<string, Promise<IDBDatabase>>();
 
 function database(name: string): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  const existing = connections.get(name);
+  if (existing) return existing;
+  const opening = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(name, 1);
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE);
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => { connections.delete(name); db.close(); };
+      db.onclose = () => { connections.delete(name); };
+      resolve(db);
+    };
     request.onerror = () => reject(request.error);
   });
+  connections.set(name, opening);
+  opening.catch(() => connections.delete(name));
+  return opening;
 }
 
 export async function transact<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>, name = DB_NAME): Promise<T> {
@@ -19,8 +30,9 @@ export async function transact<T>(mode: IDBTransactionMode, action: (store: IDBO
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, mode);
     const request = action(tx.objectStore(STORE));
-    tx.oncomplete = () => { db.close(); resolve(request.result); };
-    tx.onabort = () => { db.close(); reject(tx.error); };
+    tx.oncomplete = () => resolve(request.result);
+    tx.onabort = () => reject(tx.error);
+    if (mode === 'readwrite') tx.commit?.();
   });
 }
 

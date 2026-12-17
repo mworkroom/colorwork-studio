@@ -1,11 +1,17 @@
 import { CLEAR, CODES, MAX_SIDE, defaultGauge, readMotif, validGauge, type Gauge, type Grid, type Motif } from './motif.ts';
+import { assemble, defaultLayout, panelSize, sectionKeys, totalRows, type Layout, type Panel, type Section, type Workspace } from './workspace.ts';
 
 export const MAX_WIDTH = 256;
 export const MAX_ROWS = 4096;
 export const PAGE_ROWS = 96;
 
+export const backModes = ['Standard', 'Readable', 'Identical', 'Custom'] as const;
+export type BackMode = typeof backModes[number];
+export type Yarns = { mc: string; cc: string };
+
 export interface Layer {
   id: string;
+  section?: Section;
   source: Motif;
   // Offsets from the left and bottom edges. Rows inside a grid run top to bottom.
   x: number;
@@ -16,23 +22,48 @@ export interface Layer {
   inverted: boolean;
   visible: boolean;
   edited?: Grid;
+  backMode?: BackMode;
+  // Side B in motif coordinates, with 0 = CC, 1 = MC, '.' = transparent.
+  customBack?: string[];
+  // Which bit represented the background yarn when Side B was drawn.
+  customBackground?: '0' | '1';
 }
 export type Design = {
   id: string; name: string; width: number; height: number; gauge: Gauge;
   background: string; minCm: number; maxCm: number; layers: Layer[];
+  layout?: Layout;
+  doubleKnit?: boolean;
+  yarns?: Yarns;
 };
+export type Canvas = Pick<Design, 'width' | 'height' | 'gauge' | 'background' | 'layers'>;
 export type Scarf = {
-  format: 'colorwork-scarf'; version: 1; id: string; name: string; updatedAt: number;
+  format: 'colorwork-scarf'; version: 1 | 2 | 3; id: string; name: string; updatedAt: number;
   designs: Design[]; activeId: string;
 };
 
-export function newScarf(name = 'Untitled scarf'): Scarf {
+export function newProject(workspace: Workspace, name = workspace === 'scarf' ? 'Untitled scarf' : 'Untitled canvas'): Scarf {
+  const layout = workspace === 'scarf' ? { ...defaultLayout } : undefined;
   const design: Design = {
-    id: crypto.randomUUID(), name: 'Design A', width: 50, height: 836, gauge: { ...defaultGauge },
+    id: crypto.randomUUID(), name: 'Design A', width: 50, height: layout ? totalRows(layout) : 836, gauge: { ...defaultGauge }, layout,
     background: '#000000', minCm: 180, maxCm: 200, layers: [],
   };
-  return { format: 'colorwork-scarf', version: 1, id: crypto.randomUUID(), name, updatedAt: Date.now(),
+  return { format: 'colorwork-scarf', version: layout ? 2 : 1, id: crypto.randomUUID(), name, updatedAt: Date.now(),
     designs: [design], activeId: design.id };
+}
+
+export function panelCanvas(d: Design, panel: Panel): Canvas {
+  if (!d.layout || panel === 'canvas') return d;
+  const { stitches, rows } = d.gauge;
+  return { ...panelSize(d, panel), background: d.background,
+    gauge: panel === 'neck' ? { stitches: rows, rows: stitches } : d.gauge,
+    layers: d.layers.filter(l => l.section === panel) };
+}
+
+export function positionInPanel(d: Design, l: Layer, panel: Panel, x: number, bottom: number): Layer {
+  const size = panelSize(d, panel);
+  return { ...l, section: panel === 'canvas' ? undefined : panel,
+    x: Math.max(0, Math.min(Math.round(x), size.width - l.width)),
+    bottom: Math.max(0, Math.min(Math.round(bottom), size.height - layerHeight(l))) };
 }
 
 export function currentDesign(project: Scarf) {
@@ -40,7 +71,8 @@ export function currentDesign(project: Scarf) {
 }
 
 export function updateDesign(project: Scarf, design: Design) {
-  return { ...project, designs: project.designs.map(d => d.id === design.id ? design : d) };
+  const version = design.doubleKnit !== undefined || design.yarns ? 3 : project.version;
+  return { ...project, version, designs: project.designs.map(d => d.id === design.id ? design : d) } satisfies Scarf;
 }
 
 export function duplicateDesign(project: Scarf, name: string) {
@@ -65,6 +97,38 @@ export function newLayer(motif: Motif, x: number, bottom: number): Layer {
     turned: false, flipped: false, inverted: false, visible: true };
 }
 
+function recolorLayer(layer: Layer, replace: (color: string) => string): Layer {
+  const { width, height, rows, palette } = layer.edited ?? layer.source;
+  if (layer.inverted && palette.length === 1) {
+    const shown = palette[0].toUpperCase() === '#FFFFFF' ? '#000000' : '#FFFFFF';
+    if (replace(shown) === shown && replace(palette[0]) === palette[0]) return layer;
+    return { ...layer, edited: { width, height, rows, palette: [replace(palette[0]), replace(shown)] } };
+  }
+  const colors = palette.map(replace);
+  if (colors.every((color, i) => color === palette[i])) return layer;
+  return { ...layer, edited: { width, height, rows, palette: colors } };
+}
+
+// Change placement copies only. Swapping the two existing colors keeps the image visible.
+export function changeBackground(d: Design, hex: string, match: boolean): Design {
+  const before = d.background.toUpperCase(), background = hex.toUpperCase();
+  if (before === background) return d;
+  const replace = (color: string) => color.toUpperCase() === before ? background
+    : color.toUpperCase() === background ? before : color;
+  const layers = match ? d.layers.map(l => recolorLayer(l, replace)) : d.layers;
+  const yarns = d.yarns && { mc: replace(d.yarns.mc), cc: replace(d.yarns.cc) };
+  return { ...d, background, layers, yarns };
+}
+
+// Newly placed black-and-white artwork can use the project's two yarns immediately.
+export function matchMonochrome(l: Layer, background: string, yarns?: Yarns) {
+  if (!yarns || l.edited || !l.source.palette.every(c => ['#000000','#FFFFFF'].includes(c.toUpperCase()))) return l;
+  const bg = background.toUpperCase();
+  const other = (bg === yarns.mc.toUpperCase() ? yarns.cc : yarns.mc).toUpperCase();
+  if (bg === '#000000' || bg === '#FFFFFF') return recolorLayer(l, c => c.toUpperCase() === bg ? c : other);
+  return recolorLayer(l, c => c.toUpperCase() === '#000000' ? bg : other);
+}
+
 export function layerHeight(layer: Layer, width = layer.width) {
   const grid = layer.edited ?? layer.source;
   return Math.max(1, Math.round(width * grid.height / grid.width));
@@ -75,18 +139,18 @@ export function maxLayerWidth(layer: Layer) {
   return Math.min(MAX_SIDE, Math.floor(MAX_SIDE * grid.width / grid.height));
 }
 
-export function layerBounds(d: Design, l: Layer) {
+export function layerBounds(d: Pick<Canvas, 'width' | 'height'>, l: Layer) {
   const height = layerHeight(l);
   const top = d.height - l.bottom - height;
   const right = d.width - l.x - l.width;
   return { top, right, height, outside: Math.min(l.x, l.bottom, top, right) < 0 };
 }
 
-export function layerWarning(d: Design, l: Layer) {
+export function layerWarning(d: Pick<Canvas, 'width' | 'height'>, l: Layer) {
   const bounds = layerBounds(d, l);
   if (l.width > d.width) return `${l.width - d.width} stitches too wide`;
   if (bounds.height > d.height) return `${bounds.height - d.height} rows too tall`;
-  if (bounds.outside) return 'Outside the scarf';
+  if (bounds.outside) return 'Outside the grid';
   return '';
 }
 
@@ -99,22 +163,34 @@ export function transformLayer(layer: Layer): Grid {
     if (palette.length === 1) palette[0] = palette[0].toUpperCase() === '#FFFFFF' ? '#000000' : '#FFFFFF';
     else [palette[0], palette[1]] = [palette[1], palette[0]];
   }
-  if (width === grid.width && !turned && !flipped) return { ...grid, palette };
+  return { width, height, palette, rows: transformRows(grid.rows, width, height, turned, flipped) };
+}
+
+export function transformRows(source: string[], width: number, height: number, turned: boolean, flipped: boolean) {
+  const sourceWidth = source[0].length;
+  if (width === sourceWidth && height === source.length && !turned && !flipped) return source;
   // Sample cell centers from the pinned grid, never from a previous resize.
-  const rows = Array.from({ length: height }, (_, r) => {
-    const y = Math.floor(((turned ? height - 1 - r : r) + .5) * grid.height / height);
+  return Array.from({ length: height }, (_, r) => {
+    const y = Math.floor(((turned ? height - 1 - r : r) + .5) * source.length / height);
     let line = '';
     for (let c = 0; c < width; c++) {
-      const x = Math.floor(((flipped !== turned ? width - 1 - c : c) + .5) * grid.width / width);
-      line += grid.rows[y][x];
+      const x = Math.floor(((flipped !== turned ? width - 1 - c : c) + .5) * sourceWidth / width);
+      line += source[y][x];
     }
     return line;
   });
-  return { width, height, palette, rows };
 }
 
-// Both the preview and PDF use the same bottom-to-top composition.
 export function compose(d: Design) {
+  if (!d.layout) return composeCanvas(d);
+  return assemble({
+    left: composeCanvas(panelCanvas(d, 'left')),
+    neck: composeCanvas(panelCanvas(d, 'neck')),
+    right: composeCanvas(panelCanvas(d, 'right')),
+  });
+}
+
+function composeCanvas(d: Canvas) {
   const result = Array.from({ length: d.height }, () => Array<string>(d.width).fill(d.background));
   for (const layer of d.layers) {
     if (!layer.visible) continue;
@@ -139,33 +215,69 @@ export function splitPages(height: number) {
 const integer = (value: number, min: number, max: number) => Number.isInteger(value) && value >= min && value <= max;
 const isId = (value: string) => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value);
 const named = (value: string) => typeof value === 'string' && value.trim().length > 0;
+const color = (value: string) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+export function validYarns(y: Yarns) {
+  return !!y && color(y.cc) && color(y.mc) && y.cc.toLowerCase() !== y.mc.toLowerCase();
+}
 
 export function validDesign(d: Design) {
+  const { layout } = d;
   return named(d.name) && integer(d.width, 1, MAX_WIDTH) && integer(d.height, 1, MAX_ROWS)
+    && (layout === undefined || (!!layout && layout.type === 'scarf'
+      && (layout.matchSides === undefined || typeof layout.matchSides === 'boolean')
+      && (!layout.matchSides || layout.left === layout.right)
+      && sectionKeys.every(k => integer(layout[k], 1, MAX_ROWS)) && totalRows(layout) === d.height))
     && validGauge(d.gauge) && Number.isFinite(d.minCm) && d.minCm > 0 && Number.isFinite(d.maxCm)
-    && d.maxCm >= d.minCm && typeof d.background === 'string' && /^#[0-9a-f]{6}$/i.test(d.background);
+    && d.maxCm >= d.minCm && color(d.background)
+    && (d.doubleKnit === undefined || typeof d.doubleKnit === 'boolean')
+    && (d.yarns === undefined || validYarns(d.yarns));
 }
 
 export function readScarf(input: unknown): Scarf {
   const p = input as Scarf;
-  if (!p || p.format !== 'colorwork-scarf' || p.version !== 1 || !isId(p.id) || !named(p.name)
+  if (!p || p.format !== 'colorwork-scarf' || ![1, 2, 3].includes(p.version) || !isId(p.id) || !named(p.name)
     || !Number.isSafeInteger(p.updatedAt) || !Array.isArray(p.designs) || !p.designs.length)
     throw new Error('Choose a Colorwork Studio scarf JSON file.');
   const designIds = new Set<string>();
   for (const d of p.designs) {
-    if (!d || !isId(d.id) || designIds.has(d.id) || !validDesign(d) || !Array.isArray(d.layers)) throw new Error('Invalid scarf design.');
+    if (!d || !isId(d.id) || designIds.has(d.id) || !validDesign(d)
+      || (p.version < 3 && ((p.version === 2) !== !!d.layout || d.doubleKnit !== undefined || d.yarns !== undefined))
+      || !Array.isArray(d.layers)) throw new Error('Invalid design.');
     designIds.add(d.id);
     const ids = new Set<string>();
     for (const l of d.layers) {
-      if (!l || !isId(l.id) || ids.has(l.id) || !integer(l.x, -MAX_SIDE, MAX_WIDTH) || !integer(l.bottom, -MAX_SIDE, MAX_ROWS)
+      if (!l || !isId(l.id) || ids.has(l.id) || (d.layout ? !l.section || !sectionKeys.includes(l.section) : l.section !== undefined)
+        || !integer(l.x, -MAX_SIDE, l.section === 'neck' ? MAX_ROWS : MAX_WIDTH) || !integer(l.bottom, -MAX_SIDE, MAX_ROWS)
         || [l.visible, l.turned, l.flipped, l.inverted].some(v => typeof v !== 'boolean')) throw new Error('Invalid layer settings.');
       ids.add(l.id);
+      if ((l.backMode !== undefined && (p.version < 3 || !backModes.includes(l.backMode)))
+        || (l.backMode === 'Custom' && !l.customBack)) throw new Error('Invalid back mode.');
+      if (l.customBackground !== undefined && (!l.customBack || !['0','1'].includes(l.customBackground)))
+        throw new Error('Invalid custom background.');
+      if (l.customBack !== undefined) {
+        const rows = l.customBack;
+        if (p.version < 3 || !Array.isArray(rows) || !rows.length || rows.length > MAX_SIDE
+          || !rows.every(row => typeof row === 'string' && row.length <= MAX_SIDE && row.length === rows[0].length
+            && /^[01.]+$/.test(row))) throw new Error('Invalid custom back.');
+      }
       l.source = readMotif(l.source);
       if (l.edited !== undefined) {
         const validated = readMotif({ ...l.source, width: l.edited?.width, height: l.edited?.height, rows: l.edited?.rows, palette: l.edited?.palette });
         l.edited = { width: validated.width, height: validated.height, palette: validated.palette, rows: validated.rows };
       }
       if (!integer(l.width, 1, maxLayerWidth(l))) throw new Error('Invalid layer size.');
+    }
+    // Early v3 used CC for the background except for white with black artwork.
+    if (d.layers.some(l => l.customBack && l.customBackground === undefined)) {
+      const bg = d.background.toUpperCase();
+      const inverted = d.yarns ? d.yarns.mc.toUpperCase() === bg : bg === '#FFFFFF' &&
+        !d.layers.some(l => {
+          if (!l.visible) return false;
+          const grid = transformLayer(l);
+          const used = new Set(grid.rows.join(''));
+          return grid.palette.some((c,i) => used.has(CODES[i]) && !['#000000','#FFFFFF'].includes(c.toUpperCase()));
+        });
+      for (const l of d.layers) if (l.customBack) l.customBackground ??= inverted ? '1' : '0';
     }
   }
   if (!designIds.has(p.activeId)) throw new Error('Missing active design.');

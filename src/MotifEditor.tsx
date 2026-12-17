@@ -26,8 +26,8 @@ export function FolderSection({ folder, available, permission, blocked, message,
   </section>;
 }
 
-function Palette({ motif, code, choose, commit }: {
-  motif: Motif; code: string; choose: (code: string) => void; commit: (m: Motif) => void;
+function Palette({ motif, code, choose, commit, yarns }: {
+  motif: Motif; code: string; choose: (code: string) => void; commit: (m: Motif) => void; yarns?: boolean;
 }) {
   const counts = colorCounts(motif.rows);
   const [hex, setHex] = useState<string | null>(null);
@@ -41,29 +41,30 @@ function Palette({ motif, code, choose, commit }: {
     commit({ ...motif, palette });
   }
   return <section>
-    <div className="motif-heading"><h2>Palette</h2>
-      <button className="motif-link" disabled={motif.palette.length >= CODES.length} onClick={() => {
+    <div className="motif-heading"><h2>{yarns ? 'Yarns' : 'Palette'}</h2>
+      {!yarns && <button className="motif-link" disabled={motif.palette.length >= CODES.length} onClick={() => {
         const suggested = ['#E37538', '#477D94', '#547557', '#E2B64B', '#85507C'];
         const palette = [...motif.palette, suggested.find(c => !motif.palette.includes(c)) ?? '#808080'];
         commit({ ...motif, palette });
         choose(CODES[palette.length - 1]);
-      }}>+ Add color</button></div>
+      }}>+ Add color</button>}</div>
     <div className="motif-swatches">
       {motif.palette.map((item, i) => <button key={i} title={item} aria-label={`Color ${CODES[i]} ${item}`}
         aria-pressed={index === i} onClick={() => choose(CODES[i])}>
-        <i style={{ background: item }} /><strong>{CODES[i]}</strong><span>{(counts.get(CODES[i]) || 0).toLocaleString('en-US')}</span>
+        <i style={{ background: item }} /><strong>{yarns ? ['CC','MC'][i] : CODES[i]}</strong><span>{(counts.get(CODES[i]) || 0).toLocaleString('en-US')}</span>
       </button>)}
     </div>
-    <div className="motif-color">
+    {!yarns && <div className="motif-color">
       <input type="color" aria-label="Edit palette color" value={color} onChange={e => recolor(e.target.value)} />
       <input aria-label="Hex color" value={hex ?? color} onChange={e => setHex(e.target.value)} onBlur={e => recolor(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       <span>{(counts.get(CLEAR) || 0).toLocaleString('en-US')} transparent</span>
-    </div>
+    </div>}
   </section>;
 }
 
-export function Editor({ motif, save, active, status, failed, backup, placement = false }: {
+export function Editor({ motif, save, active, status, failed, backup, placement = false, yarns = false }: {
+  yarns?: boolean;
   motif: Motif; save: (m: Motif) => void; active: boolean; status?: string; failed?: boolean; backup?: ReturnType<typeof useMotifFolder>; placement?: boolean;
 }) {
   const [tool, setTool] = useState<Tool>('pencil');
@@ -185,7 +186,7 @@ export function Editor({ motif, save, active, status, failed, backup, placement 
           {clipboard && <p>Copied {clipboard[0].length} × {clipboard.length}. Click a destination cell, then paste.</p>}
         </>}
       </section>
-      <Palette key={activeCode} motif={motif} commit={commit} code={activeCode} choose={c => {
+      <Palette key={activeCode} motif={motif} commit={commit} code={activeCode} yarns={yarns} choose={c => {
         setCode(c); if (tool !== 'fill') setTool('pencil'); select(null);
       }} />
       {!placement && <section>
