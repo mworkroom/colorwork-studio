@@ -9,6 +9,47 @@ export async function savePdf(project: Project, { includeChartNames = project.ch
   const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: first.cols / first.rows > 1.45 ? 'landscape' : 'portrait' });
   const groupColors = new Map(project.palette.map((entry) => [entry.id, entry.color]));
 
+  function drawTitle(name: string, size: number, baseline: number) {
+    const width = pdf.internal.pageSize.getWidth() - 30;
+    const lineHeight = size * 1.2 * 25.4 / 72;
+    pdf.setTextColor(20, 20, 20);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(size);
+
+    // Helvetica lacks Hangul. Render only unsupported titles with the browser's fonts.
+    const canvas = /[^\x20-\x7e]/.test(name) ? document.createElement('canvas') : null;
+    const context = canvas?.getContext('2d');
+    const scale = 12; // pixels per mm, approximately 300 dpi
+    if (canvas && context) {
+      canvas.width = Math.ceil(width * scale);
+      canvas.height = Math.ceil(lineHeight * scale);
+      context.font = `bold ${size * 25.4 / 72 * scale}px Arial, "Malgun Gothic", sans-serif`;
+      context.fillStyle = '#141414';
+    }
+
+    const measure = (text: string) => context ? context.measureText(text).width / scale : pdf.getTextWidth(text);
+    const lines = [''];
+    for (const char of name) {
+      const i = lines.length - 1;
+      if (measure(lines[i] + char) <= width) lines[i] += char;
+      else if (i === 2) {
+        // Bound the header height even for unusually long imported filenames.
+        while (measure(lines[i] + '...') > width) lines[i] = lines[i].slice(0, -1);
+        lines[i] += '...';
+        break;
+      } else lines.push(char.trimStart());
+    }
+    lines.forEach((line, index) => {
+      const y = baseline + index * lineHeight;
+      if (canvas && context) {
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.fillText(line, 0, canvas.height * 0.78);
+        pdf.addImage(canvas, 'PNG', 15, y - lineHeight * 0.78, width, lineHeight);
+      } else pdf.text(line, 15, y);
+    });
+    return baseline + (lines.length - 1) * lineHeight;
+  }
+
   function drawGlyph(kind: SymbolKind, x: number, y: number, size: number) {
     const line = (x1: number, y1: number, x2: number, y2: number) => pdf.line(x + x1 * size, y + y1 * size, x + x2 * size, y + y2 * size);
     const lines: Record<Exclude<SymbolKind, 'YO' | 'M1'>, number[][]> = {
@@ -33,20 +74,19 @@ export async function savePdf(project: Project, { includeChartNames = project.ch
     if (index) pdf.addPage('a4', orientation);
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
-    const showChartName = includeChartNames && chart.name !== project.name;
-    pdf.setTextColor(20, 20, 20);
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(16);
-    pdf.text(project.name, 15, 16);
+    function drawHeader() {
+      const sameName = chart.name === project.name;
+      const projectY = drawTitle(project.name, includeChartNames && sameName ? 18 : 16, 16);
+      if (includeChartNames && !sameName) return drawTitle(chart.name, 18, projectY + 9) + 10;
+      return projectY + 12;
+    }
+    const y0 = drawHeader();
     pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(11);
-    if (showChartName) pdf.text(chart.name, 15, 23);
     pdf.setFontSize(9);
     const legendWidth = Math.min(48, Math.max(30, ...project.palette.map((entry) => pdf.getTextWidth(entry.label) + 10)));
     const left = 20;
     const gap = 8;
     const chartAreaWidth = pageWidth - left - 15 - legendWidth - gap;
-    const y0 = showChartName ? 35 : 28;
     const cell = Math.min(8, chartAreaWidth / chart.cols, (pageHeight - y0 - 14) / chart.rows);
     const x0 = left + (chartAreaWidth - chart.cols * cell) / 2;
     chart.cells.forEach((line, r) => line.forEach((item, c) => {
@@ -87,15 +127,12 @@ export async function savePdf(project: Project, { includeChartNames = project.ch
       const rowHeight = Math.max(8, lines.length * 4 + 2);
       if (legendY + rowHeight > pageHeight - 14) {
         pdf.addPage('a4', orientation);
-        pdf.setTextColor(20, 20, 20);
-        pdf.setFont('helvetica', 'bold');
-        pdf.setFontSize(16);
-        pdf.text(project.name, 15, 16);
+        const top = drawHeader();
         pdf.setFontSize(10);
-        pdf.text('Color key (continued)', legendX, 29);
+        pdf.text('Color key (continued)', legendX, top + 1);
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(9);
-        legendY = 40;
+        legendY = top + 12;
       }
       const [red, green, blue] = hexRgb(entry.color);
       pdf.setFillColor(red, green, blue);

@@ -32,6 +32,39 @@ function Icon({ name, size = 20 }: { name: 'upload' | 'download' | 'undo' | 'plu
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{path}</svg>;
 }
 
+function ChartRow({ chart, selected, onSelect, onRename }: {
+  chart: Chart; selected: boolean; onSelect: () => void; onRename: (name: string) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  function save() {
+    const name = draft?.trim();
+    if (name && name !== chart.name) onRename(name);
+    setDraft(null);
+  }
+
+  if (draft !== null) {
+    return <form className="chart-row" onSubmit={(event) => { event.preventDefault(); save(); }}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) save(); }}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === 'Escape') setDraft(null);
+      }}>
+      <input autoFocus aria-label="Chart name" value={draft} onFocus={(event) => event.target.select()}
+        onChange={(event) => setDraft(event.target.value)} />
+      <button type="submit" className="chart-save" disabled={!draft.trim()}>Save</button>
+      <button type="button" onClick={() => setDraft(null)}>Cancel</button>
+    </form>;
+  }
+
+  return <div className={selected ? 'chart-row selected' : 'chart-row'}>
+    <button className="chart-select" aria-pressed={selected} title={chart.name} onClick={onSelect}>{chart.name}</button>
+    <button className="chart-rename" aria-label={`Rename ${chart.name}`} title="Rename chart" onClick={() => setDraft(chart.name)}>
+      <Icon name="edit" size={18} />
+    </button>
+  </div>;
+}
+
 function ChartCanvas({ chart, palette, selected, sourceView, zoom, tool, onCellDown, onCellEnter }: {
   chart: Chart; palette: PaletteEntry[]; selected: CellPosition | null; sourceView: boolean; zoom: number; tool: Tool;
   onCellDown: (row: number, col: number, event: PointerEvent<SVGRectElement>) => void;
@@ -476,7 +509,7 @@ export default function App() {
     setBusy(true);
     try {
       const found = await detectMatchingSymbols(chart, selectedCell.row, selectedCell.col, activeSymbol);
-      commit((current) => updateChart(current, chart.id, () => found));
+      commit((current) => updateChart(current, chart.id, (item) => ({ ...item, cells: found.cells })));
       setToast(`Matching source symbols marked as ${activeSymbol}. Review the result.`);
     } catch (cause) { setToast(cause instanceof Error ? cause.message : 'Symbol matching failed.'); }
     finally { setBusy(false); }
@@ -541,7 +574,11 @@ export default function App() {
           <input className="sidebar-project-input" id="project-name" value={project.name} onChange={(event) => commit((current) => ({ ...current, name: event.target.value }))} aria-label="Project name" />
           <div className="sidebar-view-actions"><div className="segmented"><button className={!sourceView ? 'active' : ''} onClick={() => setSourceView(false)}>Reconstruction</button><button className={sourceView ? 'active' : ''} onClick={() => setSourceView(true)} disabled={!chart}>Source</button></div><button className="icon-button" onClick={doUndo} disabled={!history.current.length} title="Undo" aria-label="Undo"><Icon name="undo" /></button></div>
           <h2 className="sidebar-chart-label">Charts in this project</h2>
-          {project.charts.length ? <div className="sidebar-chart-list">{project.charts.map((item) => <button key={item.id} className={chart?.id === item.id ? 'selected' : ''} onClick={() => { setSelectedChartId(item.id); setSelectedCell(null); setSourceView(false); }}>{item.name}</button>)}</div> : <p className="quiet-note">No charts yet. Add one image to begin.</p>}
+          {project.charts.length ? <div className="sidebar-chart-list">
+            {project.charts.map((item) => <ChartRow key={item.id} chart={item} selected={chart?.id === item.id}
+              onSelect={() => { setSelectedChartId(item.id); setSelectedCell(null); setSourceView(false); }}
+              onRename={(name) => commit((current) => updateChart(current, item.id, (target) => ({ ...target, name })))} />)}
+          </div> : <p className="quiet-note">No charts yet. Add one image to begin.</p>}
           <button className="secondary-button full sidebar-add-chart" onClick={() => uploadRef.current?.click()}><Icon name="plus" size={17} /> Add chart to this project</button>
           {chart ? <div className="sidebar-chart-details"><strong>{chart.name}</strong><span>{chart.cols} stitches × {chart.rows} rows · {chart.cells.flat().filter((item) => item.uncertain).length} cells to review</span><div className="zoom-controls"><button onClick={() => setZoom((value) => Math.max(.5, +(value - .25).toFixed(2)))} aria-label="Zoom out">−</button><span>{Math.round(zoom * 100)}%</span><button onClick={() => setZoom((value) => Math.min(2, +(value + .25).toFixed(2)))} aria-label="Zoom in">+</button></div></div> : null}
         </div>

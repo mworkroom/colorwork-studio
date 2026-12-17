@@ -229,9 +229,16 @@ h1,h2,h3,p{margin-top:0}
 .sidebar-view-actions .icon-button{flex:none}
 .sidebar-workspace .sidebar-chart-label{margin:18px 0 9px;font-size:17px;letter-spacing:0}
 .sidebar-chart-list{display:flex;flex-direction:column;gap:4px;max-height:160px;overflow-y:auto}
-.sidebar-chart-list button{min-height:39px;width:100%;padding:7px 11px;border:1px solid transparent;border-radius:6px;background:#fff;text-align:left;color:#4c5861;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sidebar-chart-list button:hover{background:#f3f5f6}
-.sidebar-chart-list button.selected{background:#eef2f4;border-color:#cdd7dc;color:#151a1e;font-weight:700}
+.chart-row{display:flex;flex:none;gap:4px;min-height:40px;border:1px solid transparent;border-radius:6px;color:#4c5861;font-size:15px}
+.chart-row.selected{background:#eef2f4;border-color:#cdd7dc;color:#151a1e;font-weight:700}
+.chart-row button{border:0;border-radius:5px;background:transparent;color:inherit;padding:0 10px}
+.chart-row button:hover{background:#e2e9ed;color:#151a1e}
+.chart-row :focus-visible{outline-offset:-3px}
+.chart-row .chart-select{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chart-row .chart-rename{display:grid;place-items:center;width:40px;color:#53636f}
+.chart-row input{flex:1;min-width:0;padding:0 10px;border:1px solid #aab5be;border-radius:5px;color:#151a1e}
+.chart-row .chart-save{background:#17191c;color:#fff;font-weight:600}
+.chart-row .chart-save:hover{background:#33373a;color:#fff}
 .sidebar-add-chart{margin-top:9px}
 .sidebar-chart-details{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;align-items:center;margin-top:15px;padding:12px 0 0;border-top:1px solid #e1e5e7}
 .sidebar-chart-details strong{grid-column:1;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
