@@ -1,6 +1,6 @@
 import { CLEAR, CODES, type Grid } from './motif.ts';
-import { compose, layerBounds, layerHeight, transformLayer, transformRows, validDesign, validYarns, type Design, type Layer, type Yarns } from './scarf.ts';
-import { panelSize } from './workspace.ts';
+import { compose, contrastYarn, layerBounds, layerHeight, outlineRows, placedRows, sectionBackground, transformLayer, transformRows, turnRows, validDesign, validYarns, type Design, type Layer, type Yarns } from './scarf.ts';
+import { panelSize, sectionKeys } from './workspace.ts';
 
 // Codes index this single key on screen, in PDFs and when decoding a stitch pair.
 export const pairs = [
@@ -26,7 +26,7 @@ export function chartPalette(yarns: Yarns) {
 
 export function inferYarns(d: Design, front?: string[][]): Yarns {
   const background = d.background.toUpperCase();
-  let contrast = background === '#FFFFFF' ? '#000000' : '#FFFFFF';
+  let contrast = '';
   // The settings dialog may contain an incomplete size or a layer beyond the edge.
   if (!front && d.layers.length && validDesign(d) &&
       !d.layers.some(l => l.visible && layerBounds(panelSize(d, l.section ?? 'canvas'), l).outside))
@@ -44,14 +44,7 @@ export function inferYarns(d: Design, front?: string[][]): Yarns {
     if (other) return other > base ? { mc: contrast, cc: background } : { mc: background, cc: contrast };
   }
   // Keep the other yarn available even when it is covered on Side A.
-  for (const l of d.layers) {
-    if (!l.visible) continue;
-    const grid = transformLayer(l);
-    const used = new Set(grid.rows.join(''));
-    const other = grid.palette.find((color, i) => used.has(CODES[i]) && color.toUpperCase() !== background);
-    if (other) { contrast = other.toUpperCase(); break; }
-  }
-  return { mc: background, cc: contrast };
+  return { mc: background, cc: contrastYarn(d) };
 }
 
 function yarnCode(color: string, yarns: Yarns, name: string) {
@@ -79,11 +72,17 @@ function swap(rows: string[]) {
 // Rotation, reflection and yarn swaps are their own inverses. Saving in the
 // original orientation keeps the custom face attached during later edits.
 export function customRows(layer: Layer, source: string[]) {
-  const rows = transformRows(source, layer.width, layerHeight(layer), layer.turned, layer.flipped);
+  const rows = placedRows(layer, source);
   return layer.inverted ? swap(rows) : rows;
 }
 
-export function backGrid(l: Layer, yarns: Yarns, background: string): Grid {
+export function storeCustomRows(layer: Layer, drawn: string[]) {
+  if (!layer.quarter) return customRows(layer, drawn);
+  const rows = transformRows(turnRows(drawn, false), layerHeight(layer), layer.width, layer.turned !== layer.flipped, layer.flipped);
+  return layer.inverted ? swap(rows) : rows;
+}
+
+export function backGrid(l: Layer, yarns: Yarns, background: string, upright = false): Grid {
   const mode = l.backMode ?? 'Standard';
   let rows: string[];
   if (mode === 'Custom' && l.customBack) {
@@ -93,9 +92,11 @@ export function backGrid(l: Layer, yarns: Yarns, background: string): Grid {
       rows = swap(rows);
   } else {
     rows = yarnRows(transformLayer(l), yarns, l.source.name);
-    if (mode !== 'Identical') rows = swap(rows);
+    // The back background is the other yarn, so its outline uses the front background.
+    if (mode === 'Adaptive Outline') rows = outlineRows(rows, yarnCode(background, yarns, 'Background'));
+    else if (mode !== 'Identical') rows = swap(rows);
     // Turning the neck for knitting exchanges the axes of the reflection.
-    if (mode === 'Standard') rows = l.section === 'neck'
+    if (mode === 'Standard') rows = l.section === 'neck' && !upright
       ? rows.reverse() : rows.map(line => [...line].reverse().join(''));
   }
   return { rows, width: l.width, height: layerHeight(l), palette: [yarns.cc, yarns.mc] };
@@ -104,27 +105,37 @@ export function backGrid(l: Layer, yarns: Yarns, background: string): Grid {
 function backLayer(d: Design, l: Layer, yarns: Yarns): Layer {
   if (!l.visible) return l;
   const size = panelSize(d, l.section ?? 'canvas');
-  const edited = backGrid(l, yarns, d.background);
+  const edited = backGrid(l, yarns, sectionBackground(d, l.section));
   const neck = l.section === 'neck';
-  return { ...l, edited, turned: false, flipped: false, inverted: false,
+  return { ...l, edited, quarter: false, rotatedSize: undefined, turned: false, flipped: false, inverted: false,
     x: neck ? l.x : size.width - l.x - l.width,
     bottom: neck ? size.height - l.bottom - edited.height : l.bottom };
 }
 
 export function doubleChart(d: Design, override?: Yarns) {
-  const front = compose(d);
+  const front = compose({ ...d, doubleKnit: true, yarns: override ?? d.yarns });
   const yarns = override ?? d.yarns ?? inferYarns(d, front);
   if (!validYarns(yarns)) throw new Error('Choose two distinct yarn colors.');
-  const background = yarnCode(d.background, yarns, 'Background') === '0' ? yarns.mc : yarns.cc;
-  const backDesign: Design = { ...d, background, layers: d.layers.map(l => backLayer(d, l, yarns)) };
+  const opposite = (color: string) => yarnCode(color, yarns, 'Background') === '0' ? yarns.mc : yarns.cc;
+  const background = opposite(d.background);
+  const layout = d.layout && { ...d.layout, backgrounds: Object.fromEntries(
+    sectionKeys.map(key => [key, opposite(sectionBackground(d, key))])) };
+  // Back layers already contain their finished pixels. Do not apply front effects again.
+  const backDesign: Design = { ...d, doubleKnit: false, background, layout, layers: d.layers.map(l => backLayer(d, l, yarns)) };
   const back = compose(backDesign);
   const counts = [0, 0, 0, 0];
   const rows = front.map((line, r) => {
+    const n = d.height - r;
+    const section = !layout || n <= layout.left ? 'left' : n <= layout.left + layout.neck ? 'neck' : 'right';
+    // Swap entire outside views before pairing. Swapping just the two yarns
+    // at a stitch would mirror lettering and put off-centre motifs on the wrong side.
+    const reverse = layout?.swapFaces?.[section];
+    const [faceA, faceB] = reverse ? [back[r], line] : [line, back[r]];
     let row = '';
     for (let x = 0; x < d.width; x++) {
-      const a = yarnCode(line[x], yarns, 'Front');
+      const a = yarnCode(faceA[x], yarns, 'Front');
       // Both faces are viewed from outside. Pair physical stitches only here.
-      const b = yarnCode(back[r][d.width - 1 - x], yarns, 'Back');
+      const b = yarnCode(faceB[d.width - 1 - x], yarns, 'Back');
       const index = a === '1' ? (b === '0' ? 0 : 3) : (b === '1' ? 1 : 2);
       counts[index]++;
       row += index;

@@ -10,7 +10,7 @@ export const tools = {
 };
 export type Tool = keyof typeof tools;
 
-export function MotifPixels({ grid }: { grid: Grid }) {
+export function MotifPixels({ grid, background }: { grid: Grid; background?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { width, height, rows, palette } = grid;
   useLayoutEffect(() => {
@@ -30,7 +30,7 @@ export function MotifPixels({ grid }: { grid: Grid }) {
     }
     context.putImageData(image, 0, 0);
   }, [width, height, rows, palette]);
-  return <canvas ref={canvas} width={width} height={height} className="motif-pixels" />;
+  return <canvas ref={canvas} width={width} height={height} className="motif-pixels" style={background ? { background } : undefined} />;
 }
 
 type Props = {

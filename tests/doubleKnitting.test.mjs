@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMotif } from '../src/motif.ts';
-import { changeBackground, currentDesign, matchMonochrome, newLayer, newProject, compose, readScarf, updateDesign, transformLayer } from '../src/scarf.ts';
+import { backModes, changeBackground, changeYarn, currentDesign, matchMonochrome, newLayer, newProject, compose, outlineRows, readScarf, updateDesign, transformLayer } from '../src/scarf.ts';
 import { backGrid, chartPalette, customRows, doubleChart, inferYarns, instructions, knittingRange, pairs } from '../src/doubleKnitting.ts';
 
 const yarns = { mc: '#000000', cc: '#FFFFFF' };
@@ -12,6 +12,63 @@ function motif(rows = letter, palette = [yarns.mc, yarns.cc]) {
 const layer = (section, props) => ({ ...newLayer(motif(), 1, 2), section, ...props });
 const scarf = layers => ({ ...currentDesign(newProject('scarf')), doubleKnit: true, width: 9,
   height: 35, layout: { type: 'scarf', left: 10, neck: 12, right: 13 }, layers });
+
+test('Adaptive Outline uses four neighbors and the outside, without growing or following color boundaries', () => {
+  assert.deepEqual(backModes, ['Standard', 'Readable', 'Identical', 'Adaptive Outline', 'Custom']);
+  const rows = ['00000','00000','00.00','00000','00000'];
+  assert.deepEqual(outlineRows(rows,'1'), ['11111','10101','11.11','10101','11111']);
+  assert.deepEqual(outlineRows(['11111','10101','11011','10001','11111'],'0'),
+    ['00000','00100','01010','00000','00000']);
+  assert.deepEqual(outlineRows(['.1.'],'0'), ['.0.']);
+  assert.deepEqual(outlineRows(['...'],'1'), ['...']);
+});
+
+test('Adaptive Outline changes each face independently and keeps original pixels, placement and other layers intact', () => {
+  const p = newProject('free');
+  const source = motif(['.000.', '00000', '00100', '00000', '.000.']);
+  const l = { ...newLayer(source,0,0), backMode:'Adaptive Outline' };
+  const sibling = { ...newLayer(source,5,0), backMode:'Identical' };
+  const d = { ...currentDesign(p), width:10, height:5, doubleKnit:true, layers:[l,sibling] };
+  const before = structuredClone(d);
+  const { backDesign, chart, yarns: inferred } = doubleChart(d);
+  const front = compose(d), back = compose(backDesign);
+  const expectedA = ['01110','10001','10101','10001','01110'];
+  const expectedB = ['10001','00000','00100','00000','10001'];
+  for (let y=0; y<5; y++) {
+    assert.deepEqual(front[y], [...(expectedA[y]+source.rows[y].replaceAll('.','0'))].map(c=>source.palette[c]));
+    assert.deepEqual(back[y], [...expectedB[y].repeat(2)].map(c=>source.palette[c]));
+    for (let x=0; x<10; x++) {
+      const pair = pairs[chart.rows[y][x]];
+      assert.equal(inferred[pair.front.toLowerCase()],front[y][x]);
+      assert.equal(inferred[pair.back.toLowerCase()],back[y][9-x]);
+    }
+  }
+  assert.deepEqual(d,before);
+  assert.equal(compose({...d,doubleKnit:false})[0][2],yarns.mc);
+  const copy = currentDesign(readScarf(JSON.parse(JSON.stringify(updateDesign(p,d)))));
+  assert.equal(copy.layers[0].backMode,'Adaptive Outline');
+  assert.deepEqual(doubleChart(copy).chart,chart);
+});
+
+test('the outline is one final cell after scaling, turning, mirroring and swapping colors', () => {
+  const l = layer('neck',{ source:motif(['000','010','000']),width:6,turned:true,flipped:true,inverted:true,backMode:'Adaptive Outline' });
+  const grid = backGrid(l, yarns, yarns.mc);
+  assert.deepEqual(grid.rows, ['111111','100001','101101','101101','100001','111111']);
+  const d = scarf([l]);
+  const {backDesign} = doubleChart(d);
+  assert.equal(backDesign.layers[0].bottom,1);
+  assert.deepEqual(transformLayer(backDesign.layers[0]).rows,grid.rows);
+});
+
+test('a single-color motif picks up both project yarns and changing swatches leaves the library alone', () => {
+  const l = layer('left',{source:motif(['000','000','000'],['#000000']),width:3,backMode:'Adaptive Outline'});
+  const d = changeYarn(scarf([l]),yarns,'cc','#fea234',true);
+  const next = changeYarn(d,d.yarns,'mc','#142c52',true);
+  assert.deepEqual(compose(next).at(-4).slice(1,4),['#FEA234','#142C52','#FEA234']);
+  const back = compose(doubleChart(next).backDesign);
+  assert.deepEqual(back.at(-4).slice(5,8),Array(3).fill('#142C52'));
+  assert.deepEqual(l.source.palette,['#000000']);
+});
 
 test('four chart symbols distinguish all yarn pairs and swap knit/purl on the return row', () => {
   const l = { ...newLayer(motif(['0110']), 0, 0), backMode: 'Custom', customBack: ['1010'] };

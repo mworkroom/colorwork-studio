@@ -1,5 +1,6 @@
 import { isTenMark, labelIndices } from './chartGuides';
 import { compose, currentDesign, PAGE_ROWS, splitPages, type Scarf } from './scarf';
+import { sectionKeys, panelNames } from './workspace';
 import { fileSafeName } from './storage';
 import { doubleChart, instructions } from './doubleKnitting';
 import type { Yarns } from './scarf';
@@ -107,7 +108,12 @@ export async function saveScarfPdf(project: Scarf) {
         }
       });
     }
-    if (proof) drawKey(pdf, proof.yarns, proof.chart.palette, bottom + 26);
+    if (proof) {
+      drawKey(pdf, proof.yarns, proof.chart.palette, bottom + 26);
+      const swaps = sectionKeys.filter(key => d.layout?.swapFaces?.[key]);
+      if (swaps.length) pdf.text('Side B design on front: ' + swaps.map(key => panelNames[key]).join(', '),
+        pageWidth / 2, pageHeight - 9, { align: 'center' });
+    }
   });
   pdf.save(`${fileSafeName(project.name)}-${fileSafeName(d.name)}${proof ? '-double' : ''}.pdf`);
 }

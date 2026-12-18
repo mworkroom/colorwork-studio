@@ -4,7 +4,12 @@ export const sectionKeys = ['left', 'neck', 'right'] as const;
 export type Section = typeof sectionKeys[number];
 export type Panel = Section | 'canvas';
 export type Workspace = 'scarf' | 'free';
-export type Layout = { type: 'scarf'; matchSides?: boolean } & Record<Section, number>;
+export type Layout = {
+  type: 'scarf';
+  matchSides?: boolean;
+  backgrounds?: Partial<Record<Section, string>>;
+  swapFaces?: Partial<Record<Section, boolean>>;
+} & Record<Section, number>;
 export const panelNames = { left: 'Left', neck: 'Neck', right: 'Right', canvas: 'Free Canvas' };
 export const defaultLayout: Layout = { type: 'scarf', left: 352, neck: 132, right: 352 };
 
@@ -14,9 +19,9 @@ export function totalRows(layout: Layout) {
 
 type Dimensions = { width: number; height: number; layout?: Layout };
 
-export function panelSize(d: Dimensions, key: Panel) {
+export function panelSize(d: Dimensions, key: Panel, upright = false) {
   if (!d.layout || key === 'canvas') return { width: d.width, height: d.height };
-  return key === 'neck' ? { width: d.layout.neck, height: d.width } : { width: d.width, height: d.layout[key] };
+  return key === 'neck' && !upright ? { width: d.layout.neck, height: d.width } : { width: d.width, height: d.layout[key] };
 }
 
 export function rowRange(layout: Layout, key: Section) {

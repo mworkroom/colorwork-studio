@@ -5,7 +5,7 @@ export const MAX_WIDTH = 256;
 export const MAX_ROWS = 4096;
 export const PAGE_ROWS = 96;
 
-export const backModes = ['Standard', 'Readable', 'Identical', 'Custom'] as const;
+export const backModes = ['Standard', 'Readable', 'Identical', 'Adaptive Outline', 'Custom'] as const;
 export type BackMode = typeof backModes[number];
 export type Yarns = { mc: string; cc: string };
 
@@ -22,6 +22,10 @@ export interface Layer {
   inverted: boolean;
   visible: boolean;
   edited?: Grid;
+  // Clockwise quarter-turn after resizing the original pixels.
+  quarter?: boolean;
+  // A rounded aspect ratio is not necessarily reversible after a quarter-turn.
+  rotatedSize?: { width: number; height: number };
   backMode?: BackMode;
   // Side B in motif coordinates, with 0 = CC, 1 = MC, '.' = transparent.
   customBack?: string[];
@@ -51,16 +55,21 @@ export function newProject(workspace: Workspace, name = workspace === 'scarf' ? 
     designs: [design], activeId: design.id };
 }
 
-export function panelCanvas(d: Design, panel: Panel): Canvas {
-  if (!d.layout || panel === 'canvas') return d;
-  const { stitches, rows } = d.gauge;
-  return { ...panelSize(d, panel), background: d.background,
-    gauge: panel === 'neck' ? { stitches: rows, rows: stitches } : d.gauge,
-    layers: d.layers.filter(l => l.section === panel) };
+export function sectionBackground(d: Design, key?: Panel) {
+  return (key && key !== 'canvas' && d.layout?.backgrounds?.[key]) || d.background;
 }
 
-export function positionInPanel(d: Design, l: Layer, panel: Panel, x: number, bottom: number): Layer {
-  const size = panelSize(d, panel);
+export function panelCanvas(d: Design, panel: Panel, upright = false): Canvas {
+  if (!d.layout || panel === 'canvas') return d;
+  const { stitches, rows } = d.gauge;
+  const layers = d.layers.filter(l => l.section === panel);
+  return { ...panelSize(d, panel, upright), background: sectionBackground(d, panel),
+    gauge: panel === 'neck' && !upright ? { stitches: rows, rows: stitches } : d.gauge,
+    layers: panel === 'neck' && upright ? layers.map(l => turnPlacement(l, d.width, false)) : layers };
+}
+
+export function positionInPanel(d: Design, l: Layer, panel: Panel, x: number, bottom: number, upright = false): Layer {
+  const size = panelSize(d, panel, upright);
   return { ...l, section: panel === 'canvas' ? undefined : panel,
     x: Math.max(0, Math.min(Math.round(x), size.width - l.width)),
     bottom: Math.max(0, Math.min(Math.round(bottom), size.height - layerHeight(l))) };
@@ -109,6 +118,29 @@ function recolorLayer(layer: Layer, replace: (color: string) => string): Layer {
   return { ...layer, edited: { width, height, rows, palette: colors } };
 }
 
+// Custom backs use yarn codes relative to the original background. Re-anchor
+// the code when only the ground changes so the drawing keeps its actual colors.
+export function rebaseCustom(l: Layer): Layer {
+  return l.customBackground ? { ...l, customBackground: l.customBackground === '1' ? '0' : '1' } : l;
+}
+
+export function changeSectionBackground(d: Design, key: Section, hex: string, swap = false, yarns = d.yarns): Design {
+  const before = sectionBackground(d, key).toUpperCase(), after = hex.toUpperCase();
+  if (!d.layout || before === after) return d;
+  const backgrounds = { ...d.layout.backgrounds, [key]: after };
+  if (after === d.background.toUpperCase()) delete backgrounds[key];
+  const replace = (c: string) => c.toUpperCase() === before ? after : c.toUpperCase() === after ? before : c;
+  const layers = d.layers.map(l => l.section !== key ? l : swap ? recolorLayer(l, replace) : rebaseCustom(l));
+  return { ...d, layout: { ...d.layout, backgrounds }, layers, yarns };
+}
+
+function replaceBackgrounds(layout: Layout | undefined, replace: (c: string) => string) {
+  if (!layout?.backgrounds) return layout;
+  const backgrounds = { ...layout.backgrounds };
+  for (const key of sectionKeys) if (backgrounds[key]) backgrounds[key] = replace(backgrounds[key]);
+  return { ...layout, backgrounds };
+}
+
 // Change placement copies only. Swapping the two existing colors keeps the image visible.
 export function changeBackground(d: Design, hex: string, match: boolean): Design {
   const before = d.background.toUpperCase(), background = hex.toUpperCase();
@@ -117,7 +149,18 @@ export function changeBackground(d: Design, hex: string, match: boolean): Design
     : color.toUpperCase() === background ? before : color;
   const layers = match ? d.layers.map(l => recolorLayer(l, replace)) : d.layers;
   const yarns = d.yarns && { mc: replace(d.yarns.mc), cc: replace(d.yarns.cc) };
-  return { ...d, background, layers, yarns };
+  return { ...d, background, layers, yarns, layout: replaceBackgrounds(d.layout, replace) };
+}
+
+// Editing a yarn swatch changes that yarn in the project, not its library motifs.
+// Swapping the labels alone is a separate operation and leaves all colors intact.
+export function changeYarn(d: Design, yarns: Yarns, key: keyof Yarns, hex: string, match: boolean): Design {
+  const before = yarns[key].toUpperCase(), after = hex.toUpperCase();
+  const next = { ...yarns, [key]: after };
+  if (!validYarns(next) || before === after) return d;
+  if (d.background.toUpperCase() === before) return changeBackground({ ...d, yarns }, after, match);
+  const layers = match ? d.layers.map(l => recolorLayer(l, color => color.toUpperCase() === before ? after : color)) : d.layers;
+  return { ...d, yarns: next, layers, layout: replaceBackgrounds(d.layout, c => c.toUpperCase() === before ? after : c) };
 }
 
 // Newly placed black-and-white artwork can use the project's two yarns immediately.
@@ -131,12 +174,39 @@ export function matchMonochrome(l: Layer, background: string, yarns?: Yarns) {
 
 export function layerHeight(layer: Layer, width = layer.width) {
   const grid = layer.edited ?? layer.source;
-  return Math.max(1, Math.round(width * grid.height / grid.width));
+  if (layer.rotatedSize?.width === width) return layer.rotatedSize.height;
+  return Math.max(1, Math.round(layer.quarter ? width * grid.width / grid.height : width * grid.height / grid.width));
 }
 
 export function maxLayerWidth(layer: Layer) {
   const grid = layer.edited ?? layer.source;
-  return Math.min(MAX_SIDE, Math.floor(MAX_SIDE * grid.width / grid.height));
+  return Math.min(MAX_SIDE, Math.floor(MAX_SIDE * (layer.quarter ? grid.height / grid.width : grid.width / grid.height)));
+}
+
+// The overview stores the neck horizontally. The single-pane editor uses
+// knitting coordinates. Never bake the current scale into the pinned source.
+export function turnPlacement(l: Layer, stitches: number, clockwise: boolean): Layer {
+  const height = layerHeight(l);
+  // Crossing 0° or 180° toggles the half-turn. Mirroring exchanges the axes.
+  const halfTurn = !!l.quarter === clockwise;
+  const next: Layer = { ...l, width: height,
+    x: clockwise ? l.bottom : stitches - l.bottom - height,
+    bottom: clockwise ? stitches - l.x - l.width : l.x,
+    quarter: !l.quarter, rotatedSize: undefined,
+    turned: halfTurn === l.flipped ? l.turned : !l.turned };
+  if (layerHeight(next) !== l.width) next.rotatedSize = { width: height, height: l.width };
+  return next;
+}
+
+export function turnRows(rows: string[], clockwise: boolean) {
+  return Array.from({ length: rows[0].length }, (_, x) =>
+    rows.map((_, y) => clockwise ? rows[rows.length - 1 - y][x] : rows[y][rows[0].length - 1 - x]).join(''));
+}
+
+export function placedRows(l: Layer, source: string[]) {
+  const h = layerHeight(l);
+  if (!l.quarter) return transformRows(source, l.width, h, l.turned, l.flipped);
+  return turnRows(transformRows(source, h, l.width, l.turned !== l.flipped, l.flipped), true);
 }
 
 export function layerBounds(d: Pick<Canvas, 'width' | 'height'>, l: Layer) {
@@ -154,16 +224,64 @@ export function layerWarning(d: Pick<Canvas, 'width' | 'height'>, l: Layer) {
   return '';
 }
 
-export function transformLayer(layer: Layer): Grid {
+// Inspect the final silhouette, before any outlines are painted. The frame
+// outside the grid is transparent, just like a cleared cell inside the grid.
+export function outlineRows(rows: string[], code: string) {
+  return rows.map((row, y) => {
+    let result = '';
+    for (let x = 0; x < row.length; x++) {
+      const edge = x === 0 || y === 0 || x === row.length - 1 || y === rows.length - 1 ||
+        row[x - 1] === CLEAR || row[x + 1] === CLEAR || rows[y - 1][x] === CLEAR || rows[y + 1][x] === CLEAR;
+      result += edge && row[x] !== CLEAR ? code : row[x];
+    }
+    return result;
+  });
+}
+
+export function transformLayer(layer: Layer, outline?: string): Grid {
   const grid = layer.edited ?? layer.source;
-  const { width, turned, flipped, inverted } = layer;
+  const { width, inverted } = layer;
   const height = layerHeight(layer);
   const palette = grid.palette.slice();
   if (inverted) {
     if (palette.length === 1) palette[0] = palette[0].toUpperCase() === '#FFFFFF' ? '#000000' : '#FFFFFF';
     else [palette[0], palette[1]] = [palette[1], palette[0]];
   }
-  return { width, height, palette, rows: transformRows(grid.rows, width, height, turned, flipped) };
+  let rows = placedRows(layer, grid.rows);
+  if (outline && layer.backMode === 'Adaptive Outline') {
+    let index = palette.findIndex(c => c.toUpperCase() === outline.toUpperCase());
+    if (index < 0) {
+      // A solid single-yarn motif may not have the contrast color in its palette.
+      const used = new Set(rows.join(''));
+      index = Array.from(CODES).findIndex(c => !used.has(c));
+      if (index >= 0) palette[index] = outline;
+    }
+    if (index >= 0) rows = outlineRows(rows, CODES[index]);
+  }
+  return { width, height, palette, rows };
+}
+
+// Find the second yarn before counting the finished Side A cells for MC/CC.
+export function contrastYarn(d: Design) {
+  const background = d.background.toUpperCase();
+  if (d.yarns) return d.yarns.mc.toUpperCase() === background ? d.yarns.cc : d.yarns.mc;
+  for (const key of sectionKeys) {
+    const other = sectionBackground(d, key).toUpperCase();
+    if (other !== background) return other;
+  }
+  for (const l of d.layers) {
+    if (!l.visible) continue;
+    const grid = transformLayer(l);
+    const used = new Set(grid.rows.join(''));
+    const other = grid.palette.find((color, i) => used.has(CODES[i]) && color.toUpperCase() !== background);
+    if (other) return other.toUpperCase();
+  }
+  return background === '#FFFFFF' ? '#000000' : '#FFFFFF';
+}
+
+export function frontOutline(d: Design, key?: Panel) {
+  if (d.doubleKnit && d.layers.some(l => l.backMode === 'Adaptive Outline'))
+    return sectionBackground(d, key).toUpperCase() === d.background.toUpperCase() ? contrastYarn(d) : d.background;
 }
 
 export function transformRows(source: string[], width: number, height: number, turned: boolean, flipped: boolean) {
@@ -182,21 +300,21 @@ export function transformRows(source: string[], width: number, height: number, t
 }
 
 export function compose(d: Design) {
-  if (!d.layout) return composeCanvas(d);
+  if (!d.layout) return composeCanvas(d, frontOutline(d));
   return assemble({
-    left: composeCanvas(panelCanvas(d, 'left')),
-    neck: composeCanvas(panelCanvas(d, 'neck')),
-    right: composeCanvas(panelCanvas(d, 'right')),
+    left: composeCanvas(panelCanvas(d, 'left'), frontOutline(d, 'left')),
+    neck: composeCanvas(panelCanvas(d, 'neck'), frontOutline(d, 'neck')),
+    right: composeCanvas(panelCanvas(d, 'right'), frontOutline(d, 'right')),
   });
 }
 
-function composeCanvas(d: Canvas) {
+function composeCanvas(d: Canvas, outline?: string) {
   const result = Array.from({ length: d.height }, () => Array<string>(d.width).fill(d.background));
   for (const layer of d.layers) {
     if (!layer.visible) continue;
     const { top, outside } = layerBounds(d, layer);
     if (outside) throw new Error(`${layer.source.name} — ${layerWarning(d, layer)}. Move, resize or hide it first.`);
-    const grid = transformLayer(layer);
+    const grid = transformLayer(layer, outline);
     grid.rows.forEach((row, r) => {
       for (let c = 0; c < grid.width; c++) {
         if (row[c] !== CLEAR) result[top + r][layer.x + c] = grid.palette[CODES.indexOf(row[c])];
@@ -225,6 +343,12 @@ export function validDesign(d: Design) {
   return named(d.name) && integer(d.width, 1, MAX_WIDTH) && integer(d.height, 1, MAX_ROWS)
     && (layout === undefined || (!!layout && layout.type === 'scarf'
       && (layout.matchSides === undefined || typeof layout.matchSides === 'boolean')
+      && (layout.backgrounds === undefined || (layout.backgrounds && typeof layout.backgrounds === 'object'
+        && !Array.isArray(layout.backgrounds) && Object.entries(layout.backgrounds)
+        .every(([k,v]) => sectionKeys.includes(k as Section) && color(v))))
+      && (layout.swapFaces === undefined || (layout.swapFaces && typeof layout.swapFaces === 'object'
+        && !Array.isArray(layout.swapFaces) && Object.entries(layout.swapFaces)
+        .every(([k,v]) => sectionKeys.includes(k as Section) && typeof v === 'boolean')))
       && (!layout.matchSides || layout.left === layout.right)
       && sectionKeys.every(k => integer(layout[k], 1, MAX_ROWS)) && totalRows(layout) === d.height))
     && validGauge(d.gauge) && Number.isFinite(d.minCm) && d.minCm > 0 && Number.isFinite(d.maxCm)
@@ -265,7 +389,10 @@ export function readScarf(input: unknown): Scarf {
         const validated = readMotif({ ...l.source, width: l.edited?.width, height: l.edited?.height, rows: l.edited?.rows, palette: l.edited?.palette });
         l.edited = { width: validated.width, height: validated.height, palette: validated.palette, rows: validated.rows };
       }
-      if (!integer(l.width, 1, maxLayerWidth(l))) throw new Error('Invalid layer size.');
+      if ((l.quarter !== undefined && typeof l.quarter !== 'boolean') ||
+          (l.rotatedSize !== undefined && (!integer(l.rotatedSize?.width, 1, MAX_SIDE) || !integer(l.rotatedSize?.height, 1, MAX_SIDE))))
+        throw new Error('Invalid rotation.');
+      if (!integer(l.width, 1, l.rotatedSize?.width === l.width ? MAX_SIDE : maxLayerWidth(l))) throw new Error('Invalid layer size.');
     }
     // Early v3 used CC for the background except for white with black artwork.
     if (d.layers.some(l => l.customBack && l.customBackground === undefined)) {

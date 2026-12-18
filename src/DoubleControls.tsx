@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { createMotif, type Motif } from './motif';
 import { backModes, matchMonochrome, newLayer, transformLayer, validYarns, type Canvas, type Design, type Layer, type Yarns } from './scarf';
-import { backGrid, chartPalette, customRows, inferYarns, instructions, knittingRange, pairs, yarnRows } from './doubleKnitting';
+import { backGrid, chartPalette, storeCustomRows, inferYarns, instructions, pairs, yarnRows } from './doubleKnitting';
 import { MotifPixels } from './MotifCanvas';
 import { Editor } from './MotifEditor';
 import { Dialog } from './MotifImport';
 
 export type Side = 'front' | 'back' | 'combined';
 
-export function YarnSettings({ design, set }: { design: Design; set: (d: Design) => void }) {
+export function YarnSettings({ design, set, pick }: {
+  design: Design; set: (d: Design) => void; pick: (yarns: Yarns, key: keyof Yarns, hex: string) => void;
+}) {
   const yarns = design.yarns ?? inferYarns(design);
   return <section className="dk-settings">
     <label className="motif-check"><input type="checkbox" checked={!!design.doubleKnit}
@@ -18,7 +20,7 @@ export function YarnSettings({ design, set }: { design: Design; set: (d: Design)
         {(['mc','cc'] as const).map(key => <label key={key}>
           {key.toUpperCase()}
           <input type="color" aria-label={key.toUpperCase() + ' color'} value={yarns[key]}
-            onChange={e => set({ ...design, yarns: { ...yarns, [key]: e.target.value } })} />
+            onChange={e => pick(yarns, key, e.target.value)} />
           {yarns[key].toUpperCase()}
         </label>)}
       </div>
@@ -57,20 +59,22 @@ const hints = {
   Standard: 'Mirror the motif and swap yarns.',
   Readable: 'Keep the lettering upright and swap yarns.',
   Identical: 'Keep the same image and colors on both faces.',
+  'Adaptive Outline': 'Keep the same image and colors on both faces, adjusting the outer outline to contrast with the background.',
   Custom: 'Draw a separate back for this placement.',
 };
 
-type BackProps = { layer: Layer; design: Design; yarns: Yarns; update: (l: Layer) => void; edit: () => void };
-export function BackOptions({ layer, design, yarns, update, edit }: BackProps) {
+type BackProps = { layer: Layer; range: {first: number; last: number}; upright: boolean; background: string; yarns: Yarns; update: (l: Layer) => void; edit: () => void };
+export function BackOptions({ layer, background, upright, range, yarns, update, edit }: BackProps) {
   const mode = layer.backMode ?? 'Standard';
-  const range = knittingRange(design, layer);
+  const adaptive = mode === 'Adaptive Outline';
+  const contrast = yarns.mc.toUpperCase() === background.toUpperCase() ? yarns.cc : yarns.mc;
   let back;
-  try { back = backGrid(layer, yarns, design.background); } catch { /* The main warning identifies unmatched colors. */ }
+  try { back = backGrid(layer, yarns, background, upright); } catch { /* The main warning identifies unmatched colors. */ }
   return <section className="dk-options">
     <label>Back design
       <select aria-label="Back design" value={mode} onChange={e => {
         const backMode = e.target.value as Layer['backMode'];
-        if (backMode === 'Custom' && !layer.customBack) edit();
+        if (backMode === 'Custom' && (adaptive || !layer.customBack)) edit();
         else update({ ...layer, backMode });
       }}>
         {backModes.map(m => <option key={m}>{m}</option>)}
@@ -78,8 +82,8 @@ export function BackOptions({ layer, design, yarns, update, edit }: BackProps) {
     </label>
     <p>{hints[mode]}</p>
     {back && <div className="dk-faces">
-      <div><MotifPixels grid={transformLayer(layer)} />Side A</div>
-      <div><MotifPixels grid={back} />Side B</div>
+      <div><MotifPixels grid={transformLayer(layer, contrast)} background={adaptive ? background : undefined} />Side A</div>
+      <div><MotifPixels grid={back} background={adaptive ? contrast : undefined} />Side B</div>
     </div>}
     <div className="motif-heading">
       <span>PDF {range.first}–{range.last}</span>
@@ -88,13 +92,13 @@ export function BackOptions({ layer, design, yarns, update, edit }: BackProps) {
   </section>;
 }
 
-export function BackEditor({ layer, canvas, yarns, motifs, apply, close }: {
-  layer: Layer; canvas: Canvas; yarns: Yarns; motifs: Motif[]; apply: (l: Layer) => void; close: () => void;
+export function BackEditor({ layer, upright, canvas, yarns, motifs, apply, close }: {
+  layer: Layer; upright: boolean; canvas: Canvas; yarns: Yarns; motifs: Motif[]; apply: (l: Layer) => void; close: () => void;
 }) {
   const [grid, save] = useState(() => {
     const { width, height } = transformLayer(layer);
     let rows: string[];
-    try { rows = backGrid(layer, yarns, canvas.background).rows; }
+    try { rows = backGrid(layer, yarns, canvas.background, upright).rows; }
     catch { rows = Array(height).fill('.'.repeat(width)); }
     return createMotif({ width, height, rows, palette: [yarns.cc, yarns.mc] }, layer.source.name, canvas.gauge);
   });
@@ -107,21 +111,26 @@ export function BackEditor({ layer, canvas, yarns, motifs, apply, close }: {
       <select aria-label="Start back from" value="" onChange={e => {
         try {
           const source = matching.find(m => m.id === e.target.value);
-          const rows = source
-            ? yarnRows(transformLayer(matchMonochrome(newLayer(source, 0, 0), canvas.background, yarns)), yarns, source.name)
-            : Array(grid.height).fill('.'.repeat(grid.width));
+          let rows: string[];
+          if (e.target.value === ':saved-back') {
+            rows = backGrid({ ...layer, backMode: 'Custom' }, yarns, canvas.background).rows;
+          } else if (source) {
+            const copy = matchMonochrome(newLayer(source, 0, 0), canvas.background, yarns);
+            rows = yarnRows(transformLayer(copy), yarns, source.name);
+          } else rows = Array(grid.height).fill('.'.repeat(grid.width));
           save(createMotif({ ...grid, rows }, grid.name, canvas.gauge));
           setError('');
         } catch (cause) { setError((cause as Error).message); }
       }}>
         <option value="" disabled>Start from…</option>
+        {layer.backMode === 'Adaptive Outline' && layer.customBack && <option value=":saved-back">Previous custom back</option>}
         <option value="blank">Blank grid</option>
         {matching.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
       </select>
       <button className="secondary-button" onClick={close}>Cancel</button>
       <button className="primary-button" onClick={() => apply({ ...layer, backMode: 'Custom',
         customBackground: canvas.background.toUpperCase() === yarns.mc.toUpperCase() ? '1' : '0',
-        customBack: customRows(layer, grid.rows) })}>Apply back</button>
+        customBack: storeCustomRows(layer, grid.rows) })}>Apply back</button>
       {error && <p className="error-text" role="alert">{error}</p>}
     </footer>
   </Dialog>;

@@ -2,8 +2,8 @@ import { memo, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, 
 import { ChartGuides } from './GuideLayer';
 import { labelIndices } from './chartGuides';
 import { MotifPixels } from './MotifCanvas';
-import { layerBounds, layerHeight, maxLayerWidth, panelCanvas, transformLayer, type Canvas, type Design, type Layer } from './scarf';
-import { panelNames, rowRange, type Panel } from './workspace';
+import { frontOutline, layerBounds, layerHeight, maxLayerWidth, panelCanvas, transformLayer, turnPlacement, turnRows, type Canvas, type Design, type Layer } from './scarf';
+import { panelNames, rowRange, type Panel, type Section } from './workspace';
 import type { Grid, Motif } from './motif';
 import { instructions } from './doubleKnitting';
 
@@ -14,10 +14,12 @@ export type BoardHandle = {
   center: (panel: Panel) => Point | undefined;
 };
 type Props = {
-  readOnly?: boolean; chart?: Grid; startRow?: number;
+  readOnly?: boolean; chart?: Grid; startRow?: number; outline?: string;
   design: Design; panel: Panel; selected: string | null; select: (panel: Panel, id: string | null) => void;
   update: (layer: Layer) => void; resize: (layer: Layer) => void;
   dragged: Motif | null; drop: (motif: Motif, panel: Panel, x: number, bottom: number) => void;
+  single: boolean; expand: (value: boolean) => void;
+  focused: boolean; folded: boolean; toggleNeck: () => void; color: (key: Section) => void;
   ref: Ref<BoardHandle>;
 };
 
@@ -30,7 +32,7 @@ type PaneHandle = {
   transfer: (x: number, y: number, layer: Layer) => Layer | undefined;
 };
 
-type PaneProps = Pick<Props, 'selected' | 'update' | 'resize' | 'dragged' | 'drop' | 'select' | 'panel' | 'readOnly' | 'chart' | 'startRow'> & {
+type PaneProps = Pick<Props, 'selected' | 'update' | 'resize' | 'dragged' | 'drop' | 'select' | 'panel' | 'readOnly' | 'chart' | 'startRow' | 'outline'> & {
   inspect: (text: string) => void;
   design: Canvas; ref: Ref<PaneHandle>; zoom: Zoom; knit: boolean; guides: boolean;
   compact: boolean; fullHeight: number; sync: (offset: number) => void;
@@ -38,9 +40,9 @@ type PaneProps = Pick<Props, 'selected' | 'update' | 'resize' | 'dragged' | 'dro
   preview: Layer | null; setPreview: (l: Layer | null) => void;
 };
 
-const LayerImage = memo(function LayerImage({ layer, design }: { layer: Layer; design: Canvas }) {
-  const { source, edited, width, turned, flipped, inverted } = layer;
-  const pixels = useMemo(() => transformLayer(layer), [source, edited, width, turned, flipped, inverted]);
+const LayerImage = memo(function LayerImage({ layer, design, outline }: { layer: Layer; design: Canvas; outline?: string }) {
+  const { source, edited, width, turned, flipped, inverted, backMode } = layer;
+  const pixels = useMemo(() => transformLayer(layer, outline), [source, edited, width, turned, flipped, inverted, backMode, outline, layer.quarter, layer.rotatedSize]);
   const { top, height } = layerBounds(design, layer);
   return <div className="sc-art" style={{ left: layer.x / design.width * 100 + '%', top: top / design.height * 100 + '%',
     width: width / design.width * 100 + '%', height: height / design.height * 100 + '%' }}>
@@ -48,9 +50,9 @@ const LayerImage = memo(function LayerImage({ layer, design }: { layer: Layer; d
   </div>;
 });
 
-function Artwork({ design, chart }: { design: Canvas; chart?: Grid }) {
+function Artwork({ design, chart, outline }: { design: Canvas; chart?: Grid; outline?: string }) {
   return <div className="sc-artwork" style={{ background: design.background }}>
-    {chart ? <MotifPixels grid={chart} /> : design.layers.map(l => l.visible && <LayerImage key={l.id} layer={l} design={design} />)}
+    {chart ? <MotifPixels grid={chart} /> : design.layers.map(l => l.visible && <LayerImage key={l.id} layer={l} design={design} outline={outline} />)}
   </div>;
 }
 
@@ -65,17 +67,21 @@ function hitTest(d: Canvas, x: number, y: number) {
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
-function Pane({ design, panel, selected, select, update, resize, dragged, drop, ref, zoom, knit, guides, readOnly, chart, inspect, startRow,
+function Pane({ design, panel, selected, select, update, resize, dragged, drop, ref, zoom, knit, guides, readOnly, chart, inspect, startRow, outline,
   compact, fullHeight, sync, cross, preview, setPreview }: PaneProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const scrollRow = useRef(startRow ?? 1);
   const followTarget = useRef<number | null>(null);
+  const pan = useRef<{ id: number; x: number; y: number } | null>(null);
   const start = useRef<{ id: number; x: number; y: number; layer: Layer; scale: boolean } | null>(null);
   const [target, setTarget] = useState<Point | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [view, setView] = useState({ top: 0, height: 1 });
   const { width, height } = design;
+  const dropGrid = useMemo(() => dragged && (compact && panel === 'neck'
+    ? { width: dragged.height, height: dragged.width, palette: dragged.palette, rows: turnRows(dragged.rows, true) }
+    : dragged), [dragged, compact, panel]);
   const left = compact && height < 1000 ? 36 : 46;
   const top = compact && panel === 'neck' && zoom === 'full' && width > 80 ? 24 : 46;
   const ratio = knit ? design.gauge.stitches / design.gauge.rows : 1;
@@ -145,7 +151,9 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
     transfer(x, y, layer) {
       const box = viewport.current!.getBoundingClientRect();
       if (panel === 'canvas' || x < box.left || y < box.top || x >= box.right || y >= box.bottom) return;
-      return { ...layer, section: panel, ...at(x, y, layer.width, layerHeight(layer)) };
+      const orient = layer.section === 'neck' || panel === 'neck';
+      const next = orient ? turnPlacement(layer, panel === 'neck' ? height : width, panel === 'neck') : layer;
+      return { ...next, section: panel, ...at(x, y, next.width, layerHeight(next)) };
     },
   }));
   useLayoutEffect(() => {
@@ -158,13 +166,13 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
   }, []);
   useLayoutEffect(() => {
     if (!size.w) return;
-    jump(panel === 'neck' ? height / 2 : scrollRow.current);
+    jump(compact && panel === 'neck' ? height / 2 : scrollRow.current);
     const el = viewport.current!;
     el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
   }, [size, height, unit, rowHeight, panel, top]);
 
   function begin(e: PointerEvent<HTMLDivElement>) {
-    if (e.button || start.current) return;
+    if (e.button || start.current || pan.current) return;
     const box = sheet.current!.getBoundingClientRect();
     const x = Math.floor((e.clientX - box.left) / unit);
     const y = Math.floor((e.clientY - box.top) / rowHeight);
@@ -176,6 +184,12 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
     const scale = (e.target as Element).classList.contains('sc-grip');
     const layer = scale ? active : hitTest(design, x, y);
     select(panel, layer?.id ?? null);
+    if (!layer && !readOnly) {
+      const el = viewport.current!;
+      pan.current = { id: e.pointerId, x: el.scrollLeft + e.clientX, y: el.scrollTop + e.clientY };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
     if (!layer || readOnly) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -193,6 +207,7 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
     return { ...l, x: clamp(l.x + dx, 1 - l.width, width - 1), bottom: clamp(l.bottom + dy, 1 - layerHeight(l), height - 1) };
   }
   function stop(e: PointerEvent<HTMLDivElement>, cancel = false) {
+    if (pan.current?.id === e.pointerId) { pan.current = null; return; }
     const s = start.current;
     const next = motion(e);
     if (!s || !next) return;
@@ -202,7 +217,7 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
     if (s.scale && s.layer.width !== next.width) resize(next);
     else if (s.layer.section !== next.section || s.layer.x !== next.x || s.layer.bottom !== next.bottom) update(next);
   }
-  function dropTarget(e: DragEvent, motif: Motif) {
+  function dropTarget(e: DragEvent, motif: Grid) {
     return at(e.clientX, e.clientY, motif.width, motif.height);
   }
   return <div className="sc-body">
@@ -211,24 +226,28 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
         if (e.currentTarget.scrollTop !== followTarget.current) sync(offset());
         followTarget.current = null;
       }}
-        onDragOver={e => { if (dragged) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setTarget(dropTarget(e, dragged)); } }}
+        onDragOver={e => { if (dropGrid) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setTarget(dropTarget(e, dropGrid)); } }}
         onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTarget(null); }}
         onDrop={e => {
           e.preventDefault();
-          if (dragged) { const p = dropTarget(e, dragged); drop(dragged, panel, p.x, p.bottom); }
+          if (dragged && dropGrid) { const p = dropTarget(e, dropGrid); drop(dragged, panel, p.x, p.bottom); }
           setTarget(null);
         }}>
         <div className="sc-paper" style={{ width: w + left * 2, height: h + top * 2 }}>
           <div className="sc-sheet" ref={sheet} style={{ left, top, width: w, height: h }}
-            onPointerDown={begin} onPointerMove={e => { if (start.current) setPreview(motion(e)); }}
+            onPointerDown={begin} onPointerMove={e => {
+              const p = pan.current;
+              if (p && p.id === e.pointerId) viewport.current?.scrollTo(p.x - e.clientX, p.y - e.clientY);
+              else if (start.current) setPreview(motion(e));
+            }}
             onPointerUp={e => stop(e)} onPointerCancel={e => stop(e, true)} onLostPointerCapture={e => stop(e, true)}>
-            <Artwork design={shown} chart={chart} />
+            <Artwork design={shown} chart={chart} outline={outline} />
             {active && <div className={`sc-selection${layerBounds(shown, active).outside ? ' invalid' : ''}`}
               style={{ left: active.x * unit, bottom: active.bottom * rowHeight, width: active.width * unit, height: layerHeight(active) * rowHeight }}>
               {!readOnly && <span className="sc-grip" title="Drag horizontally to resize" />}
             </div>}
-            {dragged && target && <div className="sc-target" style={{ left: target.x * unit, bottom: target.bottom * rowHeight, width: dragged.width * unit, height: dragged.height * rowHeight }}>
-              <MotifPixels grid={dragged} />
+            {dropGrid && target && <div className="sc-target" style={{ left: target.x * unit, bottom: target.bottom * rowHeight, width: dropGrid.width * unit, height: dropGrid.height * rowHeight }}>
+              <MotifPixels grid={dropGrid} />
             </div>}
           </div>
           {guides && <svg className="motif-overlay" width="100%" height="100%" aria-hidden="true">
@@ -237,17 +256,17 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
           </svg>}
         </div>
       </div>
-      {!compact && panel !== 'neck' && <div className="sc-map" title="Click to navigate the chart" onClick={e => {
+      {!compact && <div className="sc-map" title="Click to navigate the chart" onClick={e => {
         const box = e.currentTarget.getBoundingClientRect();
         jump(Math.round((box.bottom - e.clientY) / box.height * height));
       }}>
-        <Artwork design={shown} chart={chart} />
+        <Artwork design={shown} chart={chart} outline={outline} />
         <div className="sc-window" style={{ top: view.top * 100 + '%', height: view.height * 100 + '%' }} />
       </div>}
     </div>;
 }
 
-export function ScarfBoard({ design, panel, selected, select, update, resize, dragged, drop, ref, readOnly, chart, startRow }: Props) {
+export function ScarfBoard({ design, panel, selected, select, update, resize, dragged, drop, ref, readOnly, chart, startRow, single, expand, focused, folded, toggleNeck, color }: Props) {
   const panes = useRef<Partial<Record<Panel, PaneHandle | null>>>({});
   const [preview, setPreview] = useState<Layer | null>(null);
   const [sideZoom, setSideZoom] = useState<Zoom>('width');
@@ -258,16 +277,26 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
   const [guides, setGuides] = useState(true);
   const [knit, setKnit] = useState(false);
   const [linked, link] = useState(true);
-  const [single, expand] = useState(false);
+  // Capture the current cell size before ResizeObserver sees the wider board.
+  const [fixed, setFixed] = useState<number>();
+  const wasFocused = useRef(false);
+  useLayoutEffect(() => {
+    setFixed(focused && !wasFocused.current ? panes.current[panel]?.unit : undefined);
+    wasFocused.current = focused;
+  }, [focused, !!chart, single]);
+  function chooseZoom(value: Zoom) {
+    setFixed(undefined);
+    setZoom(value);
+  }
   const [go, setGo] = useState('');
   const [inspected, inspect] = useState('');
   useLayoutEffect(() => { inspect(''); }, [chart]);
-  useLayoutEffect(() => { setGo(''); }, [panel, !!chart]);
+  useLayoutEffect(() => { setGo(''); }, [panel, !!chart, single]);
   const { layout } = design;
   const compact = !!layout && !single;
-  const active = design.layers.find(l => l.id === selected);
-  const panels: Panel[] = compact ? ['neck', 'left', 'right'] : [panel];
-  const canvas = panelCanvas(design, panel);
+  const panels: Panel[] = compact ? focused ? ['left', 'right'] : ['neck', 'left', 'right'] : [panel];
+  const canvas = panelCanvas(design, panel, single);
+  const active = canvas.layers.find(l => l.id === selected);
 
   function sync(from: Panel, offset: number) {
     if (from === 'left' || from === 'right') panes.current[from === 'left' ? 'right' : 'left']?.follow(offset);
@@ -282,18 +311,20 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
 
   function changeZoom(factor: number) {
     const base = panes.current[panel]?.unit ?? 1;
-    setZoom(clamp(factor > 1 ? Math.ceil(base * factor) : Math.floor(base * factor), 1, 40));
+    chooseZoom(clamp(factor > 1 ? Math.ceil(base * factor) : Math.floor(base * factor), 1, 40));
   }
 
   function renderPane(key: Panel) {
-    const local = panelCanvas(design, key);
+    const local = key === panel ? canvas : panelCanvas(design, key, single);
+    const outline = chart ? undefined : frontOutline(design, key);
+    const hidden = compact && key === 'neck' && folded;
     const range = layout && key !== 'canvas' ? rowRange(layout, key) : null;
     const length = layout && key !== 'canvas' ? layout[key] : design.height;
     // On returning from the print view, reopen the selected motif at its local row.
     const follow = key === panel || (compact && linked && key !== 'neck' && panel !== 'neck');
     const initialRow = active && follow ? active.bottom + layerHeight(active) / 2 : startRow;
-    return <section key={chart ? 'combined' : key} data-panel={key} className={`sc-pane${key === panel ? ' current' : ''}`}
-      onPointerDownCapture={() => { if (panel !== key) select(key, null); }}>
+    return <section key={chart ? 'combined' : key === 'neck' && single ? 'upright' : key} data-panel={key} className={`sc-pane${key === panel ? ' current' : ''}`}
+      onPointerDownCapture={e => { if (panel !== key && !(e.target as Element).closest('button')) select(key, null); }}>
       {range && <div className="sc-pane-head">
         <button className="sc-activate" aria-label={`Edit ${panelNames[key]}`} aria-pressed={panel === key}
           onClick={() => select(key, null)}>
@@ -301,17 +332,23 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
           <span>{length} rows · {+(length * 10 / design.gauge.rows).toFixed(1)} cm</span>
           <span className="sc-output">PDF {range.first}–{range.last}</span>
         </button>
+        {key !== 'canvas' && <button className="sc-swatch" aria-label={panelNames[key] + ' background'}
+          title={`${panelNames[key]} background · ${local.background} · Edit Side A`} onClick={() => color(key)}>
+          <span className="sc-color" style={{ background: local.background }} />
+        </button>}
+        {compact && key === 'neck' && <button className="sc-fold" aria-expanded={!folded}
+          onClick={toggleNeck}>{folded ? 'Show neck' : 'Hide neck'}</button>}
         <button className="sc-expand" aria-label={single ? 'Show all sections' : `Expand ${panelNames[key]}`}
           title={single ? 'Show all sections' : 'Expand section'} onClick={() => {
             if (panel !== key) select(key, null);
             expand(!single);
-            if (key === 'neck') setNeckZoom('full');
+            if (key === 'neck') setNeckZoom(single ? 'full' : 'width');
             else setSideZoom('width');
           }}>{single ? 'Show all' : '⤢'}</button>
       </div>}
-      <Pane ref={handle => { panes.current[key] = handle; }} panel={key} design={local}
-        {...{ selected, select, resize, dragged, drop, guides, knit, compact, preview, setPreview, readOnly, chart, inspect }}
-        startRow={initialRow} zoom={chart ? chartZoom : key === 'neck' ? neckZoom : sideZoom}
+      {!hidden && <Pane ref={handle => { panes.current[key] = handle; }} panel={key} design={local}
+        {...{ selected, select, resize, dragged, drop, guides, knit, compact, preview, setPreview, readOnly, chart, inspect, outline }}
+        startRow={initialRow} zoom={fixed ?? (chart ? chartZoom : key === 'neck' ? neckZoom : sideZoom)}
         fullHeight={compact && key !== 'neck' ? Math.max(layout!.left, layout!.right) : local.height}
         sync={offset => { if (linked && compact) sync(key, offset); }}
         update={layer => {
@@ -324,14 +361,14 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
             const result = panes.current[other]?.transfer(x, y, l);
             if (result) return result;
           }
-        }} />
+        }} />}
     </section>;
   }
   return <main className={readOnly ? 'sc-board dk-preview' : 'sc-board'}>
     <div className="sc-board-bar">
       <div className="sc-group">
-        <button aria-pressed={zoom === 'width'} onClick={() => setZoom('width')}>Fit width</button>
-        <button aria-pressed={zoom === 'full'} onClick={() => setZoom('full')}>Full</button>
+        <button aria-pressed={fixed === undefined && zoom === 'width'} onClick={() => chooseZoom('width')}>Fit width</button>
+        <button aria-pressed={fixed === undefined && zoom === 'full'} onClick={() => chooseZoom('full')}>Full</button>
         <button aria-label="Zoom out" disabled={zoom === 1} onClick={() => changeZoom(.8)}>−</button>
         <button aria-label="Zoom in" disabled={zoom === 40} onClick={() => changeZoom(1.25)}>+</button>
       </div>
@@ -345,7 +382,7 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
         <button aria-pressed={knit} onClick={() => setKnit(!knit)}>Knit ratio</button>
       </div>
     </div>
-    <div className={compact ? 'sc-panels' : 'sc-single'}>{panels.map(renderPane)}</div>
+    <div className={compact ? folded ? 'sc-panels folded' : 'sc-panels' : 'sc-single'}>{panels.map(renderPane)}</div>
     <div className="sc-board-bar sc-bottom">
       <span aria-live="polite">{layout && <strong>{panelNames[panel]} · </strong>}
         {active ? `Rows ${active.bottom + 1}–${active.bottom + layerHeight(active)} · ${active.width} × ${layerHeight(active)}`

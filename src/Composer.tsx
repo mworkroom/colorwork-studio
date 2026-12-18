@@ -7,17 +7,17 @@ import type { Motif } from './motif';
 import { useDocumentFolder, useDocuments, type useMotifs } from './motifStorage';
 import { downloadBlob, fileSafeName } from './storage';
 import {
-  currentDesign, duplicateDesign, layerBounds, layerHeight, layerWarning, matchMonochrome, measures, newLayer,
-  newProject, panelCanvas, positionInPanel, readScarf, transformLayer, updateDesign, type Design, type Layer,
+  currentDesign, duplicateDesign, frontOutline, layerBounds, layerHeight, layerWarning, matchMonochrome, measures, newLayer,
+  newProject, panelCanvas, positionInPanel, readScarf, rebaseCustom, sectionBackground, transformLayer, turnPlacement, updateDesign, type Design, type Layer,
 } from './scarf';
-import { panelNames, panelSize, sectionKeys, type Panel } from './workspace';
+import { panelNames, panelSize, sectionKeys, type Panel, type Section } from './workspace';
 import { ScarfBoard, type BoardHandle } from './ScarfBoard';
-import { EditCopy, LayerSettings, ResizePreview, Settings } from './ScarfControls';
+import { EditCopy, LayerSettings, ResizePreview, Settings, SectionColor, OutputSides } from './ScarfControls';
 import { saveScarfPdf } from './scarfPdf';
 import { doubleChart, inferYarns, knittingRange } from './doubleKnitting';
 import { BackEditor, BackOptions, ChartKey, type Side } from './DoubleControls';
 
-type Modal = 'projects' | 'settings' | 'new' | 'duplicate' | 'edit' | 'back' | 'resize' | File;
+type Modal = 'projects' | 'settings' | 'new' | 'duplicate' | 'edit' | 'back' | 'resize' | 'output' | File;
 type Props = { active: boolean; library: ReturnType<typeof useMotifs> };
 type Snapshot = { design: Design; name: string };
 
@@ -29,11 +29,28 @@ export default function Composer({ active, library }: Props) {
   const design = currentDesign(project);
   const [selected, setSelected] = useState<string | null>(null);
   const [area, setArea] = useState<Panel>('left');
-  const layer = design.layers.find(l => l.id === selected);
+  const stored = design.layers.find(l => l.id === selected);
+  const [single, expand] = useState(false);
+  const [compactHeader, collapse] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [folded, fold] = useState(false);
+  const [colorPanel, setColorPanel] = useState<Section | null>(null);
   const [view, setView] = useState<Side>('front');
-  const panel = design.layout ? layer?.section ?? (area === 'canvas' ? 'left' : area) : 'canvas';
-  const canvas = panelCanvas(design, panel);
-  function select(key: Panel, id: string | null) { setArea(key); setSelected(id); }
+  const panel = design.layout ? stored?.section ?? (area === 'canvas' ? 'left' : area) : 'canvas';
+  const canvas = panelCanvas(design, panel, single);
+  const layer = canvas.layers.find(l => l.id === selected);
+  function select(key: Panel, id: string | null) {
+    if (key === 'neck' && !single) { fold(false); setFocused(false); }
+    setArea(key); setSelected(id);
+  }
+  function toggleFocus() {
+    if (!focused && panel === 'neck' && !single) select('left', null);
+    setFocused(!focused);
+  }
+  function toggleNeck() {
+    if (!folded && panel === 'neck') select('left', null);
+    fold(!folded);
+  }
   const [modal, setModal] = useState<Modal | null>(null);
   const [draftName, setDraftName] = useState('');
   const [query, search] = useState('');
@@ -57,18 +74,19 @@ export default function Composer({ active, library }: Props) {
   }, [design, outside]);
   const { proof, warning } = result;
   const yarns = useMemo(() => proof?.yarns ?? (design.doubleKnit ? design.yarns ?? inferYarns(design) : undefined), [proof, design]);
+  const outline = useMemo(() => frontOutline(design, panel), [design, panel]);
   const side = proof ? view : 'front';
   const combined = side === 'combined';
   const displayed = combined ? { ...design, layout: undefined, layers: [] }
     : side === 'back' ? proof!.backDesign : design;
-  const range = layer && knittingRange(design, layer);
+  const range = stored && knittingRange(design, stored);
   const filtered = library.items.filter(m => m.name.toLowerCase().includes(query.trim().toLowerCase()));
   const position = canvas.layers.findIndex(l => l.id === selected);
 
   function create() { setFresh(newProject('scarf')); setModal('new'); }
-  function close() { setModal(null); }
+  function close() { setModal(null); setColorPanel(null); }
   function reset() {
-    close(); setPast([]); setFuture([]); select('left', null); setError(''); setView('front');
+    close(); expand(false); setFocused(false); setPast([]); setFuture([]); select('left', null); setError(''); setView('front');
   }
   function commit(d: Design, name = project.name) {
     setPast([...past.slice(-49), snapshot]);
@@ -89,35 +107,43 @@ export default function Composer({ active, library }: Props) {
     const key = l.section ?? 'canvas';
     select(key, l.id);
     if (combined) {
-      const { first, last } = knittingRange(design, l);
+      const { first, last } = knittingRange(design, toStored(l));
       board.current?.jump((first + last) / 2, 'canvas');
     } else {
-      const shown = side === 'back' ? displayed.layers.find(item => item.id === l.id) ?? l : l;
+      const shown = side === 'back' ? panelCanvas(displayed, key, single).layers.find(item => item.id === l.id) ?? l : l;
       board.current?.jump(shown.bottom + layerHeight(shown) / 2, key, shown.x + shown.width / 2);
     }
   }
+  function toStored(l: Layer) {
+    return single && l.section === 'neck' ? turnPlacement(l, design.width, true) : l;
+  }
   function update(next: Layer) {
-    commit({ ...design, layers: design.layers.map(l => l.id === next.id ? next : l) });
+    const original = design.layers.find(l => l.id === next.id);
+    const moved = original && original.section !== next.section &&
+      sectionBackground(design, original.section) !== sectionBackground(design, next.section);
+    const replacement = toStored(moved ? rebaseCustom(next) : next);
+    commit({ ...design, layers: design.layers.map(l => l.id === next.id ? replacement : l) });
   }
   function changeSettings(next: Layer) {
     update(next);
     if (layer && (next.bottom !== layer.bottom || next.x !== layer.x)) focus(next);
   }
   function add(l: Layer, reveal = true) {
-    commit({ ...design, layers: [...design.layers, l] });
+    commit({ ...design, layers: [...design.layers, toStored(l)] });
     if (reveal) focus(l); else select(l.section ?? 'canvas', l.id);
   }
   function centered(l: Layer, key: Panel) {
     const center = board.current?.center(key);
-    const size = panelSize(design, key);
+    const size = panelSize(design, key, single);
     return positionInPanel(design, l, key, (center?.x ?? size.width / 2) - l.width / 2,
-      (center?.bottom ?? size.height / 2) - layerHeight(l) / 2);
+      (center?.bottom ?? size.height / 2) - layerHeight(l) / 2, single);
   }
-  function placement(m: Motif) {
-    return matchMonochrome(newLayer(m, 0, 0), design.background, yarns);
+  function placement(m: Motif, key: Panel) {
+    const l = matchMonochrome(newLayer(m, 0, 0), design.background, yarns);
+    return !single && key === 'neck' ? turnPlacement(l, design.width, true) : l;
   }
   function addFromLibrary(m: Motif) {
-    add(centered(placement(m), panel));
+    add(centered(placement(m, panel), panel));
   }
   function duplicate() {
     if (!layer) return;
@@ -126,7 +152,7 @@ export default function Composer({ active, library }: Props) {
     const bottom = above + height <= canvas.height ? above : Math.max(0, layer.bottom - height - 4);
     const beside = layer.x + layer.width + 4;
     const x = beside + layer.width <= canvas.width ? beside : Math.max(0, layer.x - layer.width - 4);
-    add({ ...layer, id: crypto.randomUUID(), ...(panel === 'neck' ? { x } : { bottom }) });
+    add({ ...layer, id: crypto.randomUUID(), ...(panel === 'neck' && !single ? { x } : { bottom }) });
   }
   function remove() {
     if (!layer) return;
@@ -137,21 +163,22 @@ export default function Composer({ active, library }: Props) {
     const adjacent = canvas.layers[position + by];
     if (!layer || !adjacent) return;
     const layers = design.layers.slice();
-    layers[layers.indexOf(layer)] = adjacent;
-    layers[design.layers.indexOf(adjacent)] = layer;
+    const a = layers.findIndex(l => l.id === layer.id);
+    const b = layers.findIndex(l => l.id === adjacent.id);
+    [layers[a], layers[b]] = [layers[b], layers[a]];
     commit({ ...design, layers });
   }
   function resize(next: Layer) { setResized(next); setModal('resize'); }
   useEffect(() => {
     if (!active) { setModal(null); return; }
     function key(e: KeyboardEvent) {
-      if (modal || document.querySelector('dialog[open]') ||
+      if (modal || colorPanel || document.querySelector('dialog[open]') ||
           (e.target instanceof HTMLElement && e.target.closest('input,select,textarea,[contenteditable]'))) return;
       if (e.ctrlKey || e.metaKey) {
         if (e.code === 'KeyZ') undo(e.shiftKey);
         else if (e.code === 'KeyY') undo(true);
         else return;
-      } else if (e.key === 'Escape') select(panel, null);
+      } else if (e.key === 'Escape') { if (focused) setFocused(false); else select(panel, null); }
       else if (!layer || side !== 'front') return;
       else if (e.key === 'Delete') remove();
       else if (e.key.startsWith('Arrow')) {
@@ -183,7 +210,9 @@ export default function Composer({ active, library }: Props) {
   }
   const settings = modal === 'new' ? fresh : project;
   if (docs.loading) return <p>Opening projects…</p>;
-  return <div className="motifs composer">
+  const compact = compactHeader || focused;
+  const swaps = sectionKeys.filter(key => design.layout?.swapFaces?.[key]);
+  return <div className={`motifs composer${compact ? ' sc-compact' : ''}${focused ? ' sc-focus' : ''}`}>
     <StudioHeader composer>
       <div className="header-actions">
         <button className="header-link" onClick={() => setModal('projects')}>Projects</button>
@@ -200,6 +229,7 @@ export default function Composer({ active, library }: Props) {
         e.target.value = '';
       }} />
     </StudioHeader>
+    <div className="sc-tools">
     <div className="sc-summary">
       <button className="sc-title" onClick={() => setModal('settings')} title="Edit project settings">
         <strong>{project.name}</strong><span>Settings</span>
@@ -221,6 +251,10 @@ export default function Composer({ active, library }: Props) {
         <button disabled={!past.length} onClick={() => undo(false)}>Undo</button>
         <button disabled={!future.length} onClick={() => undo(true)}>Redo</button>
       </div>
+      <div className="sc-group sc-view-tools">
+        {!focused && <button aria-expanded={!compact} onClick={() => collapse(!compact)}>{compact ? 'Show header' : 'Hide header'}</button>}
+        <button aria-pressed={focused} onClick={toggleFocus}>{focused ? 'Exit focus' : 'Focus'}</button>
+      </div>
     </div>
     {design.doubleKnit && <div className="dk-bar">
       <div className="sc-group" role="group" aria-label="Double knitting view">
@@ -231,10 +265,14 @@ export default function Composer({ active, library }: Props) {
       <span>{combined ? 'Knitting order · Select a layer to jump to its rows.'
         : side === 'back' ? 'Back view · Select a layer to change its back design.' : 'Front view · Position and edit motifs here.'}</span>
       <button className="motif-link" onClick={() => setModal('settings')}>Yarn settings</button>
+      {design.layout && <button className="motif-link" onClick={() => setModal('output')}>
+        Output sides{swaps.length ? ' · B first in ' + swaps.map(k => panelNames[k]).join(', ') : ''}
+      </button>}
     </div>}
+    </div>
     {(error || warning || outside || docs.failed) && <div className="sc-warning" role="alert">
       {error || warning || (outside ? `${panelNames[outside.section ?? 'canvas']} · ${outside.source.name} — ${layerWarning(panelSize(design, outside.section ?? 'canvas'), outside)}. Fix or hide this layer to export.` : docs.status)}
-      {outside && <button onClick={() => focus(outside)}>Find layer</button>}
+      {outside && <button onClick={() => focus(single && outside.section === 'neck' ? turnPlacement(outside, design.width, false) : outside)}>Find layer</button>}
       {error && <button onClick={() => setError('')}>Dismiss</button>}
     </div>}
     <div className="sc-layout">
@@ -259,28 +297,33 @@ export default function Composer({ active, library }: Props) {
           <FolderSection {...backup} /></div>
       </aside>
       <ScarfBoard key={project.id + design.id} ref={board} design={displayed}
+        {...{ single, focused, folded, toggleNeck }} color={setColorPanel}
+        expand={value => {
+          if (!value && panel === 'neck') { setFocused(false); fold(false); }
+          expand(value);
+        }}
         panel={combined ? 'canvas' : panel} chart={combined ? proof?.chart : undefined} readOnly={side !== 'front'}
         startRow={combined && range ? (range.first + range.last) / 2 : undefined}
         {...{ selected, select, update, resize, dragged }}
-        drop={(m, key, x, y) => { add(positionInPanel(design, placement(m), key, x, y), false); setDragged(null); }} />
+        drop={(m, key, x, y) => { add(positionInPanel(design, placement(m, key), key, x, y, single), false); setDragged(null); }} />
       <aside className="sc-inspector">
         <div className="motif-heading"><h2>{panelNames[panel]} · Layers ({canvas.layers.length})</h2>
-          <button className="sc-background" onClick={() => setModal('settings')} title={`Side A background · ${design.background}`}>
-            <span className="sc-color" style={{ background: design.background }} />Background</button></div>
+          <button className="sc-background" onClick={() => panel === 'canvas' ? setModal('settings') : setColorPanel(panel)} title={`Side A background · ${canvas.background}`}>
+            <span className="sc-color" style={{ background: canvas.background }} />Background</button></div>
         {design.layout && <div className="sc-group sc-panel-tabs">{sectionKeys.map(key =>
           <button key={key} aria-pressed={panel === key} onClick={() => select(key, null)}>{panelNames[key]}</button>)}</div>}
         <div className="sc-layers" key={panel}>
           {!canvas.layers.length && <p>{side === 'front' ? 'Add a motif to start. Top layers cover the ones below.' : 'Add motifs on Side A.'}</p>}
           {canvas.layers.slice().reverse().map(l => <div className={`sc-row${l.id === selected ? ' selected' : ''}`} key={l.id}>
             <button className="sc-item" aria-pressed={l.id === selected} onClick={() => focus(l)}>
-              <MotifPixels grid={transformLayer(l)} /><span><strong>{l.source.name}{l.edited ? ' · edited' : ''}</strong>
+              <MotifPixels grid={transformLayer(l, outline)} /><span><strong>{l.source.name}{l.edited ? ' · edited' : ''}</strong>
                 <small>{l.bottom + 1}–{l.bottom + layerHeight(l)} {design.doubleKnit && `· ${l.backMode ?? 'Standard'}`} {l.visible && layerBounds(canvas, l).outside && '· Outside'}</small></span>
             </button>
             <button className="motif-link" onClick={() => update({ ...l, visible: !l.visible })}>{l.visible ? 'Hide' : 'Show'}</button>
           </div>)}
         </div>
         {design.doubleKnit && !layer && <p>Choose a layer to set its back design. Use Readable for lettering.</p>}
-        {design.doubleKnit && layer && yarns && <BackOptions layer={layer} design={design} yarns={yarns} update={update} edit={() => setModal('back')} />}
+        {design.doubleKnit && layer && yarns && <BackOptions layer={layer} range={range!} background={canvas.background} upright={single} yarns={yarns} update={update} edit={() => setModal('back')} />}
         {side === 'front' && layer && <>
           <div className="sc-layer-actions">
             <button title="Bring forward" aria-label="Bring forward" disabled={position === canvas.layers.length - 1} onClick={() => reorder(1)}>↑</button>
@@ -289,16 +332,20 @@ export default function Composer({ active, library }: Props) {
           </div>
           {design.layout && <label className="sc-move">Move to section
             <select value={panel} onChange={e => {
-              const moved = centered(layer, e.target.value as Panel);
+              const key = e.target.value as Panel;
+              const orient = !single && (key === 'neck' || panel === 'neck');
+              const moved = centered(orient ? turnPlacement(layer, design.width, key === 'neck') : layer, key);
               update(moved);
               focus(moved);
             }}>{sectionKeys.map(key => <option key={key} value={key}>{panelNames[key]}</option>)}</select>
           </label>}
-          <LayerSettings layer={layer} key={layer.id} design={canvas} yarns={yarns} latest={library.items.find(m => m.id === layer.source.id)}
+          <LayerSettings layer={layer} upright={single} key={layer.id + single} design={canvas} yarns={yarns} latest={library.items.find(m => m.id === layer.source.id)}
             update={changeSettings} resize={resize} edit={() => setModal('edit')} />
         </>}
       </aside>
     </div>
+    {colorPanel && <SectionColor section={colorPanel} {...{ design, yarns, close }} apply={d => { commit(d); close(); }} />}
+    {modal === 'output' && <OutputSides {...{ design, close }} apply={d => { commit(d); close(); }} />}
     {modal === 'projects' && <Dialog title="Composer projects" close={close}>
       <div className="motif-list">
         {!docs.items.length && <p>Make a change to save the first project.</p>}
@@ -326,8 +373,8 @@ export default function Composer({ active, library }: Props) {
       library.save(copy, true); search(''); close(); addFromLibrary(copy);
     }} />}
     {modal === 'edit' && layer && <EditCopy {...{ layer, close }} design={canvas} apply={l => { update(l); close(); }} />}
-    {modal === 'back' && layer && yarns && <BackEditor {...{ layer, canvas, yarns, close }} motifs={library.items} apply={l => { update(l); close(); }} />}
-    {modal === 'resize' && layer && resized && <ResizePreview original={layer} next={resized} close={close}
+    {modal === 'back' && layer && yarns && <BackEditor upright={single} {...{ layer, canvas, yarns, close }} motifs={library.items} apply={l => { update(l); close(); }} />}
+    {modal === 'resize' && layer && resized && <ResizePreview original={layer} next={resized} outline={outline} close={close}
       apply={() => { update(resized); close(); }} />}
   </div>;
 }
