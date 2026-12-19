@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StudioHeader } from './StudioHeader';
+import { SavedRow } from './SavedRow';
 import { MotifPixels } from './MotifCanvas';
 import { FolderSection } from './MotifEditor';
 import { Dialog, MotifImport } from './MotifImport';
@@ -23,7 +24,7 @@ type Snapshot = { design: Design; name: string };
 
 export default function Composer({ active, library }: Props) {
   const docs = useDocuments('colorwork-studio:scarves:v1', 'colorwork-studio-current-scarf', readScarf);
-  const [empty] = useState(() => newProject('scarf'));
+  const [empty, setEmpty] = useState(() => newProject('scarf'));
   const backup = useDocumentFolder(docs.current, 'scarf');
   const project = docs.current ?? empty;
   const design = currentDesign(project);
@@ -349,9 +350,17 @@ export default function Composer({ active, library }: Props) {
     {modal === 'projects' && <Dialog title="Composer projects" close={close}>
       <div className="motif-list">
         {!docs.items.length && <p>Make a change to save the first project.</p>}
-        {docs.items.map(item => <button key={item.id} onClick={() => { docs.open(item); reset(); }}>
+        {docs.items.map(item => <SavedRow kind="project" key={item.id} name={item.name} current={item.id === project.id}
+          open={() => { docs.open(item); reset(); }} remove={async () => {
+            await docs.remove(item.id);
+            if (item.id === project.id) {
+              if (docs.items.length === 1) setEmpty(newProject('scarf'));
+              reset();
+              setModal('projects');
+            }
+          }}>
           <span><strong>{item.name}</strong><small>{currentDesign(item).layout ? 'Scarf' : 'Free Canvas'} · {item.designs.length} designs · {new Date(item.updatedAt).toLocaleString()}</small></span>
-        </button>)}
+        </SavedRow>)}
       </div>
       <footer><button className="secondary-button" onClick={() => scarfRef.current?.click()}>Open project JSON</button>
         <button className="primary-button" onClick={create}>New project</button></footer>

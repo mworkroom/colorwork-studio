@@ -40,6 +40,15 @@ export async function saveProject(project: Project): Promise<void> {
   await transact('readwrite', (store) => store.put(project, project.id));
 }
 
+export async function deleteProject(id: string) {
+  // Early versions also kept a project under the fixed key used by loadProject.
+  const legacy = await transact<Project | undefined>('readonly', store => store.get('current'));
+  await transact('readwrite', store => {
+    if (legacy?.id === id && id !== 'current') store.delete('current');
+    return store.delete(id);
+  });
+}
+
 export async function loadProject(): Promise<Project | undefined> {
   const id = localStorage.getItem('colorwork-studio-current-id');
   const selected = id ? await transact<Project | undefined>('readonly', (store) => store.get(id)) : undefined;

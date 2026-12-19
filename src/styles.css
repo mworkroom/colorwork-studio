@@ -202,9 +202,22 @@ h1,h2,h3,p{margin-top:0}
 .chart-svg{margin:0 auto}
 .projects-dialog{width:min(540px,94vw);max-height:85vh;display:flex;flex-direction:column;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 22px 70px #0004}
 .projects-list{padding:14px 22px;overflow:auto;min-height:110px}
-.projects-list>button{width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;padding:15px 8px;border:0;border-bottom:1px solid #e1e5e7;background:#fff;color:#202326;font-size:19px}
-.projects-list>button:hover{background:#f5f7f7}
-.projects-list strong,.projects-list small{display:block}
+.saved-row{display:flex;align-items:center;gap:6px;padding-right:6px;border-radius:6px}
+.saved-row:hover,.saved-row:has(.saved-open[aria-current=true]){background:#f0f4f6}
+.saved-open{flex:1;min-width:0;overflow-wrap:anywhere}
+.saved-open span:first-child{min-width:0}
+.saved-trash{display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;background:transparent;border:0;border-radius:7px;color:#596873}
+.saved-trash:hover,.saved-trash:focus-visible{background:#ffe9e5;color:#ad2b23}
+.saved-confirm{width:min(430px,92vw);border:0;border-radius:12px;padding:24px;box-shadow:0 18px 60px #141c2938;color:#20252b}
+.saved-confirm::backdrop{background:#15243666}
+.saved-confirm h2{font-size:21px;margin:0}
+.saved-row .saved-confirm p{font-size:15px;line-height:1.5;margin:12px 0;overflow-wrap:anywhere}
+.saved-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}
+.saved-actions .primary-button{background:#b22e23;border-color:#b22e23}
+.saved-actions .primary-button:hover{background:#972219}
+.projects-list .saved-row{border-bottom:1px solid #e1e5e7}
+.projects-list .saved-open{display:flex;align-items:center;gap:10px;justify-content:space-between;text-align:left;padding:15px 8px;border:0;background:transparent;color:#202326;font-size:19px}
+.projects-list .saved-open strong,.projects-list small{display:block}
 .projects-list small{margin-top:4px;font-size:13px;color:#66717a;font-weight:400}
 .projects-actions{justify-content:space-between}
 .detected-names{line-height:1.4}

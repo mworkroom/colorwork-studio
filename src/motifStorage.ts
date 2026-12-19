@@ -66,7 +66,21 @@ export function useDocuments<T extends DocumentInfo>(database: string, currentKe
       setStatus('Save failed. Download JSON to keep changes.');
     });
   }
-  return { items, current, open, save, loading, status, failed };
+  async function remove(id: string) {
+    await transact('readwrite', store => store.delete(id), database);
+    const remaining = items.filter(item => item.id !== id);
+    setItems(remaining);
+    if (current?.id !== id) return;
+    revision.current++;
+    setStatus('');
+    setFailed(false);
+    if (remaining.length) open(remaining[0]);
+    else {
+      setCurrent(null);
+      try { localStorage.removeItem(currentKey); } catch { /* No saved items remain. */ }
+    }
+  }
+  return { items, current, open, save, remove, loading, status, failed };
 }
 
 export function useMotifFolder(current: Motif | null) {

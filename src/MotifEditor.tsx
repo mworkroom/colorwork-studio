@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { StudioHeader } from './StudioHeader';
+import { SavedRow } from './SavedRow';
 import { downloadBlob, fileSafeName } from './storage';
 import { CLEAR, CODES, clampArea, colorCounts, copyArea, place, validGauge, type Area, type Gauge, type Motif } from './motif';
 import { useMotifFolder, useMotifs } from './motifStorage';
@@ -63,6 +64,35 @@ function Palette({ motif, code, choose, commit, yarns }: {
   </section>;
 }
 
+const previewKey = 'colorwork-studio:motif-preview-background';
+const defaultPreview = '#00FFFF';
+function readPreview() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(previewKey) || 'null');
+    if (typeof saved?.enabled === 'boolean' && /^#[0-9a-f]{6}$/i.test(saved.color))
+      return { enabled: saved.enabled as boolean, color: saved.color as string };
+  } catch { /* Preview settings are optional. */ }
+  return { enabled: true, color: defaultPreview };
+}
+
+function PreviewColor({ enabled, color, update }: { enabled: boolean; color: string; update: (enabled: boolean, color: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return <div className="motif-preview-color" title="Only changes how transparent cells appear in the editor">
+    <label className="motif-check"><input type="checkbox" checked={enabled}
+      onChange={e => update(e.target.checked, color)} />Preview background</label>
+    <input type="color" aria-label="Preview background color" value={color} onChange={e => update(true, e.target.value.toUpperCase())} />
+    <input aria-label="Preview background hex" value={draft ?? color} maxLength={7}
+      onChange={e => setDraft(e.target.value)} onBlur={e => {
+        const hex = e.target.value.trim().replace(/^#/, '');
+        if (draft !== null && /^[a-f0-9]{6}$/i.test(hex)) update(true, '#' + hex.toUpperCase());
+        setDraft(null);
+      }} onKeyDown={e => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+        if (e.key === 'Escape') { e.preventDefault(); setDraft(null); }
+      }} />
+  </div>;
+}
+
 export function Editor({ motif, save, active, status, failed, backup, placement = false, yarns = false }: {
   yarns?: boolean;
   motif: Motif; save: (m: Motif) => void; active: boolean; status?: string; failed?: boolean; backup?: ReturnType<typeof useMotifFolder>; placement?: boolean;
@@ -70,6 +100,8 @@ export function Editor({ motif, save, active, status, failed, backup, placement 
   const [tool, setTool] = useState<Tool>('pencil');
   const [code, setCode] = useState(() => motif.palette.length > 1 && motif.rows[0][0] === '0' ? '1' : '0');
   const [guides, setGuides] = useState(true);
+  const [preview, setPreview] = useState(readPreview);
+  useEffect(() => { if (active) setPreview(readPreview()); }, [active]);
   const [knit, setKnit] = useState(false);
   const [selection, select] = useState<Area | null>(null);
   const [clipboard, setClipboard] = useState<string[] | null>(null);
@@ -156,12 +188,18 @@ export function Editor({ motif, save, active, status, failed, backup, placement 
           <button className={knit ? 'active' : ''} onClick={() => setKnit(true)}>Knit preview</button>
         </div>
         <label className="motif-check"><input type="checkbox" checked={guides} onChange={e => setGuides(e.target.checked)} />Grid</label>
+        <PreviewColor {...preview} update={(enabled, color) => {
+          const next = { enabled, color };
+          setPreview(next);
+          try { localStorage.setItem(previewKey, JSON.stringify(next)); } catch { /* Keep the session setting. */ }
+        }} />
         <div className="motif-actions">
           <button disabled={!past.length} onClick={() => history(false)} title="Ctrl+Z">Undo</button>
           <button disabled={!future.length} onClick={() => history(true)} title="Ctrl+Shift+Z">Redo</button>
         </div>
       </div>
       <MotifCanvas grid={motif} code={activeCode} {...{ tool, selection, select, change, guides }}
+        background={preview.enabled ? preview.color : undefined}
         ratio={knit ? gauge.stitches / gauge.rows : 1} />
     </main>
     <aside className="motif-side">
@@ -248,9 +286,10 @@ export default function MotifEditor({ active, library }: { active: boolean; libr
     {dialog === 'open' ? <Dialog title="Saved motifs" close={() => setDialog(null)}>
       <div className="motif-list">
         {!items.length && <p>No motifs saved in this browser yet.</p>}
-        {items.map(m => <button key={m.id} aria-current={m.id === current?.id} onClick={() => { library.open(m); setDialog(null); }}>
+        {items.map(m => <SavedRow kind="motif" key={m.id} name={m.name} current={m.id === current?.id}
+          open={() => { library.open(m); setDialog(null); }} remove={() => library.remove(m.id)}>
           <MotifPixels grid={m} /><span><strong>{m.name}</strong><small>{m.width} × {m.height} · {new Date(m.updatedAt).toLocaleString()}</small></span>
-        </button>)}
+        </SavedRow>)}
       </div>
     </Dialog> : dialog && <MotifImport file={dialog === 'create' ? null : dialog} close={() => setDialog(null)} accept={accept} />}
   </div>;

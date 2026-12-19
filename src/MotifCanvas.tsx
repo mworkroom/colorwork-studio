@@ -34,12 +34,12 @@ export function MotifPixels({ grid, background }: { grid: Grid; background?: str
 }
 
 type Props = {
-  grid: Grid; tool: Tool; code: string; ratio: number; guides: boolean;
+  grid: Grid; tool: Tool; code: string; ratio: number; guides: boolean; background?: string;
   selection: Area | null; select: (a: Area | null) => void; change: (rows: string[]) => void;
 };
 type Drag = { id: number; start: Point; last: Point; rows: string[]; moving: Area | null; original: Area | null };
 
-export function MotifCanvas({ grid, tool, code, ratio, guides, selection, select, change }: Props) {
+export function MotifCanvas({ grid, tool, code, ratio, guides, selection, select, change, background }: Props) {
   const { width, height, rows } = grid;
   const panel = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -128,7 +128,7 @@ export function MotifCanvas({ grid, tool, code, ratio, guides, selection, select
         <div className="motif-surface" aria-label="Motif pixels" style={{ left, top, width: w, height: h }}
           onPointerDown={start} onPointerMove={update} onPointerUp={e => finish(e)} onPointerCancel={e => finish(e, true)}
           onLostPointerCapture={e => finish(e, true)} onPointerLeave={() => setCursor(null)}>
-          <MotifPixels grid={draft ? { ...grid, rows: draft } : grid} />
+          <MotifPixels grid={draft ? { ...grid, rows: draft } : grid} background={background} />
         </div>
         <svg className="motif-overlay" width="100%" height="100%" aria-hidden="true">
           {guides && <ChartGuides {...{ colNumbers, rowNumbers, unit, rowHeight, left, top, fontSize, lanes, shownRows, shownCols }}

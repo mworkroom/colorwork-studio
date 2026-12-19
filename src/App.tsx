@@ -5,7 +5,8 @@ import { Glyph } from './glyphs';
 import { ChartGuides } from './GuideLayer';
 import { StudioHeader } from './StudioHeader';
 import { axisNumbers, repeatIndices, repeatNumbers, newProject, nextGroupLabel, SYMBOLS, validateProject, type Cell, type Chart, type PaletteEntry, type Project, type SymbolKind } from './model';
-import { downloadBlob, fileSafeName, listProjects, loadProject, saveProject } from './storage';
+import { deleteProject, downloadBlob, fileSafeName, listProjects, loadProject, saveProject } from './storage';
+import { SavedRow } from './SavedRow';
 import { savePdf } from './pdf';
 import { BackupConflictError, hasWritePermission, onBackupFolderChange, pickBackupDirectory, readProjectBackup, rememberedBackupDirectory, rememberBackupDirectory, replaceProjectBackup, requestWritePermission, saveBrowserSafetyCopy, supportsFolderBackup, writeProjectBackup, type BackupDirectory } from './fileBackup';
 
@@ -127,6 +128,8 @@ export default function App() {
   const backupRef = useRef<HTMLInputElement>(null);
   const history = useRef<Project[]>([]);
   const projectRef = useRef(project);
+  const blank = useRef(project);
+  const saveTimer = useRef<number | undefined>(undefined);
   const dragging = useRef(false);
   const touched = useRef(new Set<string>());
   const backupFolder = useRef<BackupDirectory | null>(null);
@@ -152,8 +155,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || project === blank.current) return;
     const id = window.setTimeout(() => saveProject(project).catch(() => setToast('Automatic save failed. Export a backup file.')), 450);
+    saveTimer.current = id;
     return () => window.clearTimeout(id);
   }, [project, loaded]);
 
@@ -440,16 +444,32 @@ export default function App() {
     catch { setToast('Saved projects could not be listed. You can still open a backup file.'); setProjectsOpen(true); }
   }
 
-  function selectProject(selected: Project) {
+  async function removeProject(id: string) {
+    if (projectRef.current.id === id) window.clearTimeout(saveTimer.current);
+    await deleteProject(id);
+    const remaining = savedProjects.filter(item => item.id !== id);
+    setSavedProjects(remaining);
+    syncedBackup.current.delete(id);
+    try {
+      if (localStorage.getItem('colorwork-studio-current-id') === id) localStorage.removeItem('colorwork-studio-current-id');
+      if (JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null')?.id === id) localStorage.removeItem(LOCAL_KEY);
+    } catch { /* The local safety copy is optional. */ }
+    if (projectRef.current.id === id) {
+      if (!remaining.length) blank.current = newProject();
+      selectProject(remaining[0] ?? blank.current, true);
+    }
+  }
+
+  function selectProject(selected: Project, keepList = false) {
     history.current = [];
     projectRef.current = selected;
     setProject(selected);
-    saveLocalCopy(selected);
+    if (selected !== blank.current) saveLocalCopy(selected);
     setSelectedChartId(selected.charts[0]?.id || null);
     setSelectedCell(null);
     setActiveGroupId(selected.palette[0]?.id || null);
     setSourceView(false);
-    setProjectsOpen(false);
+    if (!keepList) setProjectsOpen(false);
     if (backupFolder.current) setFileBackup({ kind: 'checking', folderName: backupFolder.current.name, message: 'Checking this project’s backup…' });
   }
 
@@ -649,7 +669,17 @@ export default function App() {
       </aside>
     </div>
     {importFile ? <ImportWizard source={importFile.src} fileName={importFile.name} onClose={() => setImportFile(null)} onImport={onImport} /> : null}
-    {projectsOpen ? <div className="modal-backdrop" role="presentation"><section className="projects-dialog" role="dialog" aria-modal="true" aria-label="Projects"><header className="dialog-header"><div><h2>Projects</h2><p>Open a saved project or start another chart collection.</p></div><button className="icon-button" onClick={() => setProjectsOpen(false)} aria-label="Close projects">×</button></header><div className="projects-list">{savedProjects.length ? savedProjects.map((item) => <button key={item.id} onClick={() => selectProject(item)}><span><strong>{item.name || 'Untitled project'}</strong><small>{item.charts.length} {item.charts.length === 1 ? 'chart' : 'charts'} · {new Date(item.updatedAt).toLocaleDateString()}</small></span><span aria-hidden="true">→</span></button>) : <p className="quiet-note">No projects saved in this browser yet.</p>}</div><footer className="dialog-footer projects-actions"><button className="secondary-button" onClick={() => { setProjectsOpen(false); backupRef.current?.click(); }}>Open backup file</button><button className="primary-button" onClick={createProject}><Icon name="plus" size={18} /> New project</button></footer></section></div> : null}
+    {projectsOpen ? <div className="modal-backdrop" role="presentation"><section className="projects-dialog" role="dialog" aria-modal="true" aria-label="Projects"><header className="dialog-header"><div><h2>Projects</h2><p>Open a saved project or start another chart collection.</p></div><button className="icon-button" onClick={() => setProjectsOpen(false)} aria-label="Close projects">×</button></header>
+      <div className="projects-list">{savedProjects.length ? savedProjects.map(item =>
+        <SavedRow key={item.id} kind="project" name={item.name || 'Untitled project'} current={item.id === project.id}
+          open={() => selectProject(item)} remove={() => removeProject(item.id)}>
+          <span><strong>{item.name || 'Untitled project'}</strong>
+            <small>{item.charts.length} {item.charts.length === 1 ? 'chart' : 'charts'} · {new Date(item.updatedAt).toLocaleDateString()}</small>
+          </span>
+          <span aria-hidden="true">→</span>
+        </SavedRow>) : <p className="quiet-note">No projects saved in this browser yet.</p>}
+      </div>
+      <footer className="dialog-footer projects-actions"><button className="secondary-button" onClick={() => { setProjectsOpen(false); backupRef.current?.click(); }}>Open backup file</button><button className="primary-button" onClick={createProject}><Icon name="plus" size={18} /> New project</button></footer></section></div> : null}
     {toast ? <div className="toast" role="status">{toast}</div> : null}
   </div>;
 }
