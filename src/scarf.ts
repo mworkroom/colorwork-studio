@@ -1,5 +1,6 @@
 import { CLEAR, CODES, MAX_SIDE, defaultGauge, readMotif, validGauge, type Gauge, type Grid, type Motif } from './motif.ts';
 import { assemble, defaultLayout, panelSize, sectionKeys, totalRows, type Layout, type Panel, type Section, type Workspace } from './workspace.ts';
+import type { PdfOptions } from './pdfLayout.ts';
 
 export const MAX_WIDTH = 256;
 export const MAX_ROWS = 4096;
@@ -43,6 +44,7 @@ export type Canvas = Pick<Design, 'width' | 'height' | 'gauge' | 'background' | 
 export type Scarf = {
   format: 'colorwork-scarf'; version: 1 | 2 | 3; id: string; name: string; updatedAt: number;
   designs: Design[]; activeId: string;
+  pdfOptions?: PdfOptions;
 };
 
 export function newProject(workspace: Workspace, name = workspace === 'scarf' ? 'Untitled scarf' : 'Untitled canvas'): Scarf {
@@ -299,12 +301,16 @@ export function transformRows(source: string[], width: number, height: number, t
   });
 }
 
+export function composePanel(d: Design, panel: Panel) {
+  return composeCanvas(panelCanvas(d, panel), frontOutline(d, panel));
+}
+
 export function compose(d: Design) {
-  if (!d.layout) return composeCanvas(d, frontOutline(d));
+  if (!d.layout) return composePanel(d, 'canvas');
   return assemble({
-    left: composeCanvas(panelCanvas(d, 'left'), frontOutline(d, 'left')),
-    neck: composeCanvas(panelCanvas(d, 'neck'), frontOutline(d, 'neck')),
-    right: composeCanvas(panelCanvas(d, 'right'), frontOutline(d, 'right')),
+    left: composePanel(d, 'left'),
+    neck: composePanel(d, 'neck'),
+    right: composePanel(d, 'right'),
   });
 }
 
@@ -324,9 +330,10 @@ function composeCanvas(d: Canvas, outline?: string) {
   return result;
 }
 
-export function splitPages(height: number) {
-  return Array.from({ length: Math.ceil(height / PAGE_ROWS) }, (_, i) => ({
-    first: i * PAGE_ROWS + 1, last: Math.min(height, (i + 1) * PAGE_ROWS),
+export function splitPages(height: number, rows = PAGE_ROWS) {
+  if (!Number.isInteger(rows) || rows < 1) throw new Error('Enter a positive number of rows per page.');
+  return Array.from({ length: Math.ceil(height / rows) }, (_, i) => ({
+    first: i * rows + 1, last: Math.min(height, (i + 1) * rows),
   }));
 }
 

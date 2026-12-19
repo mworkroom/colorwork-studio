@@ -1,4 +1,4 @@
-import { memo, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type Ref } from 'react';
+import { memo, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import { ChartGuides } from './GuideLayer';
 import { labelIndices } from './chartGuides';
 import { MotifPixels } from './MotifCanvas';
@@ -21,6 +21,8 @@ type Props = {
   single: boolean; expand: (value: boolean) => void;
   focused: boolean; folded: boolean; toggleNeck: () => void; color: (key: Section) => void;
   ref: Ref<BoardHandle>;
+  openPreview: () => void;
+  renderPreview: (moving: Layer | null) => ReactNode;
 };
 
 type PaneHandle = {
@@ -266,7 +268,7 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
     </div>;
 }
 
-export function ScarfBoard({ design, panel, selected, select, update, resize, dragged, drop, ref, readOnly, chart, startRow, single, expand, focused, folded, toggleNeck, color }: Props) {
+export function ScarfBoard({ design, panel, selected, select, update, resize, dragged, drop, ref, readOnly, chart, startRow, single, expand, focused, folded, toggleNeck, color, openPreview, renderPreview }: Props) {
   const panes = useRef<Partial<Record<Panel, PaneHandle | null>>>({});
   const [preview, setPreview] = useState<Layer | null>(null);
   const [sideZoom, setSideZoom] = useState<Zoom>('width');
@@ -364,7 +366,7 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
         }} />}
     </section>;
   }
-  return <main className={readOnly ? 'sc-board dk-preview' : 'sc-board'}>
+  return <><main className={readOnly ? 'sc-board dk-preview' : 'sc-board'}>
     <div className="sc-board-bar">
       <div className="sc-group">
         <button aria-pressed={fixed === undefined && zoom === 'width'} onClick={() => chooseZoom('width')}>Fit width</button>
@@ -380,6 +382,11 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
       <div className="sc-group">
         <button aria-pressed={guides} onClick={() => setGuides(!guides)}>Grid</button>
         <button aria-pressed={knit} onClick={() => setKnit(!knit)}>Knit ratio</button>
+        <button className="image-open" onClick={openPreview} title="Preview design and export PNG (P)" aria-keyshortcuts="P">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>
+          </svg>Preview
+        </button>
       </div>
     </div>
     <div className={compact ? folded ? 'sc-panels folded' : 'sc-panels' : 'sc-single'}>{panels.map(renderPane)}</div>
@@ -392,5 +399,5 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
         <button>Go</button>
       </form>
     </div>
-  </main>;
+  </main>{renderPreview(preview)}</>;
 }

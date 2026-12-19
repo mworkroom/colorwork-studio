@@ -14,11 +14,12 @@ import {
 import { panelNames, panelSize, sectionKeys, type Panel, type Section } from './workspace';
 import { ScarfBoard, type BoardHandle } from './ScarfBoard';
 import { EditCopy, LayerSettings, ResizePreview, Settings, SectionColor, OutputSides } from './ScarfControls';
-import { saveScarfPdf } from './scarfPdf';
+import { PdfSettings } from './PdfSettings';
+import { DesignPreview } from './DesignPreview';
 import { doubleChart, inferYarns, knittingRange } from './doubleKnitting';
 import { BackEditor, BackOptions, ChartKey, type Side } from './DoubleControls';
 
-type Modal = 'projects' | 'settings' | 'new' | 'duplicate' | 'edit' | 'back' | 'resize' | 'output' | File;
+type Modal = 'projects' | 'settings' | 'new' | 'duplicate' | 'edit' | 'back' | 'resize' | 'output' | 'pdf' | 'preview' | File;
 type Props = { active: boolean; library: ReturnType<typeof useMotifs> };
 type Snapshot = { design: Design; name: string };
 
@@ -61,7 +62,6 @@ export default function Composer({ active, library }: Props) {
   const [future, setFuture] = useState<Snapshot[]>([]);
   const snapshot = { design, name: project.name };
   const [error, setError] = useState('');
-  const [exporting, setExporting] = useState(false);
   const [fresh, setFresh] = useState(() => newProject('scarf'));
   const board = useRef<BoardHandle>(null);
   const importRef = useRef<HTMLInputElement>(null);
@@ -118,13 +118,14 @@ export default function Composer({ active, library }: Props) {
   function toStored(l: Layer) {
     return single && l.section === 'neck' ? turnPlacement(l, design.width, true) : l;
   }
-  function update(next: Layer) {
+  function withLayer(next: Layer) {
     const original = design.layers.find(l => l.id === next.id);
     const moved = original && original.section !== next.section &&
       sectionBackground(design, original.section) !== sectionBackground(design, next.section);
     const replacement = toStored(moved ? rebaseCustom(next) : next);
-    commit({ ...design, layers: design.layers.map(l => l.id === next.id ? replacement : l) });
+    return { ...design, layers: design.layers.map(l => l.id === next.id ? replacement : l) };
   }
+  function update(next: Layer) { commit(withLayer(next)); }
   function changeSettings(next: Layer) {
     update(next);
     if (layer && (next.bottom !== layer.bottom || next.x !== layer.x)) focus(next);
@@ -173,8 +174,14 @@ export default function Composer({ active, library }: Props) {
   useEffect(() => {
     if (!active) { setModal(null); return; }
     function key(e: KeyboardEvent) {
-      if (modal || colorPanel || document.querySelector('dialog[open]') ||
-          (e.target instanceof HTMLElement && e.target.closest('input,select,textarea,[contenteditable]'))) return;
+      if (e.target instanceof HTMLElement && e.target.closest('input,select,textarea,[contenteditable]')) return;
+      if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat &&
+          (modal === 'preview' || (!modal && !colorPanel && !document.querySelector('dialog[open]')))) {
+        e.preventDefault();
+        setModal(modal === 'preview' ? null : 'preview');
+        return;
+      }
+      if (modal || colorPanel || document.querySelector('dialog[open]')) return;
       if (e.ctrlKey || e.metaKey) {
         if (e.code === 'KeyZ') undo(e.shiftKey);
         else if (e.code === 'KeyY') undo(true);
@@ -202,13 +209,6 @@ export default function Composer({ active, library }: Props) {
       reset();
     } catch { close(); setError('This file is not a valid Composer backup. The current design is unchanged.'); }
   }
-  async function pdf() {
-    setError('');
-    setExporting(true);
-    try { await saveScarfPdf(project); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'PDF export failed.'); }
-    finally { setExporting(false); }
-  }
   const settings = modal === 'new' ? fresh : project;
   if (docs.loading) return <p>Opening projects…</p>;
   const compact = compactHeader || focused;
@@ -219,7 +219,7 @@ export default function Composer({ active, library }: Props) {
         <button className="header-link" onClick={() => setModal('projects')}>Projects</button>
         <button className="header-link" onClick={create}>New project</button>
         <button className="header-link" onClick={() => downloadBlob(new Blob([JSON.stringify(project)], { type: 'application/json' }), fileSafeName(project.name) + '.scarf.json')}>Download JSON</button>
-        <button className="primary-button" onClick={() => void pdf()} disabled={exporting || !!outside || !!warning}>{exporting ? 'Exporting…' : 'Save as PDF'}</button>
+        <button className="primary-button" onClick={() => setModal('pdf')} disabled={!!outside || !!warning}>Save as PDF</button>
       </div>
       <input ref={importRef} type="file" hidden accept=".json,.png" onChange={e => {
         if (e.target.files?.[0]) setModal(e.target.files[0]);
@@ -298,6 +298,10 @@ export default function Composer({ active, library }: Props) {
           <FolderSection {...backup} /></div>
       </aside>
       <ScarfBoard key={project.id + design.id} ref={board} design={displayed}
+        openPreview={() => setModal('preview')}
+        renderPreview={moving => <DesignPreview design={moving ? withLayer(moving) : design}
+          back={moving ? undefined : proof?.backDesign} projectName={project.name} side={side}
+          open={modal === 'preview'} show={() => setModal('preview')} close={close} />}
         {...{ single, focused, folded, toggleNeck }} color={setColorPanel}
         expand={value => {
           if (!value && panel === 'neck') { setFocused(false); fold(false); }
@@ -347,6 +351,10 @@ export default function Composer({ active, library }: Props) {
     </div>
     {colorPanel && <SectionColor section={colorPanel} {...{ design, yarns, close }} apply={d => { commit(d); close(); }} />}
     {modal === 'output' && <OutputSides {...{ design, close }} apply={d => { commit(d); close(); }} />}
+    {modal === 'pdf' && <PdfSettings {...{ project, proof, close }} remember={pdfOptions => {
+      if (docs.current && JSON.stringify(project.pdfOptions) !== JSON.stringify(pdfOptions))
+        docs.save({ ...project, pdfOptions });
+    }} />}
     {modal === 'projects' && <Dialog title="Composer projects" close={close}>
       <div className="motif-list">
         {!docs.items.length && <p>Make a change to save the first project.</p>}
