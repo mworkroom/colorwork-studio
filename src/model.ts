@@ -21,7 +21,8 @@ export interface Chart {
   colStart: number;
   colStep: number;
   repeat: RepeatBox | null;
-  sourceImage: string;
+  // In memory only. Older Recolor backups included this data URL.
+  sourceImage?: string;
   sourceWidth: number;
   sourceHeight: number;
   crop: Rect;
@@ -112,6 +113,11 @@ export function normaliseSymbol(value: string): SymbolKind | null {
   return null;
 }
 
+export function validGridSize(rows: number, cols: number) {
+  return Number.isInteger(rows) && Number.isInteger(cols) && rows > 0 && cols > 0 &&
+    rows <= 300 && cols <= 300 && rows * cols <= 50000;
+}
+
 export function validateProject(input: unknown): input is Project {
   if (!input || typeof input !== 'object') return false;
   const p = input as Partial<Project>;
@@ -125,5 +131,15 @@ export function validateProject(input: unknown): input is Project {
   if (p.charts.length > 50 || p.palette.length > 64 || p.combinations.length > 100) return false;
   if (!p.palette.every((entry) => entry && typeof entry.id === 'string' && typeof entry.label === 'string' && isHex(entry.color) && isHex(entry.originalColor))) return false;
   if (!p.combinations.every((entry) => entry && typeof entry.id === 'string' && typeof entry.name === 'string' && entry.colors && typeof entry.colors === 'object' && Object.values(entry.colors).every(isHex))) return false;
-  return p.charts.every((chart) => chart && typeof chart.id === 'string' && typeof chart.name === 'string' && Number.isInteger(chart.rows) && Number.isInteger(chart.cols) && chart.rows > 0 && chart.cols > 0 && chart.rows <= 300 && chart.cols <= 300 && chart.rows * chart.cols <= 50000 && Number.isInteger(chart.rowStart) && Number.isInteger(chart.rowStep) && Number.isInteger(chart.colStart) && Number.isInteger(chart.colStep) && Number.isFinite(chart.sourceWidth) && Number.isFinite(chart.sourceHeight) && chart.sourceWidth > 0 && chart.sourceHeight > 0 && typeof chart.sourceImage === 'string' && /^data:image\/(png|jpeg|webp);base64,/i.test(chart.sourceImage) && isRect(chart.crop) && chart.crop.x + chart.crop.width <= chart.sourceWidth + 1 && chart.crop.y + chart.crop.height <= chart.sourceHeight + 1 && Array.isArray(chart.cells) && chart.cells.length === chart.rows && chart.cells.every((row) => Array.isArray(row) && row.length === chart.cols && row.every((cell) => cell && typeof cell.noStitch === 'boolean' && typeof cell.uncertain === 'boolean' && isHex(cell.sourceColor) && (cell.groupId === null || typeof cell.groupId === 'string') && (cell.symbol === null || (typeof cell.symbol === 'string' && isSymbolKind(cell.symbol))))));
+  return p.charts.every((chart) => chart && typeof chart.id === 'string' && typeof chart.name === 'string' &&
+    validGridSize(chart.rows, chart.cols) &&
+    [chart.rowStart, chart.rowStep, chart.colStart, chart.colStep].every(Number.isInteger) &&
+    Number.isFinite(chart.sourceWidth) && Number.isFinite(chart.sourceHeight) && chart.sourceWidth > 0 && chart.sourceHeight > 0 &&
+    (chart.sourceImage === undefined || (typeof chart.sourceImage === 'string' && /^data:image\/(png|jpeg|webp);base64,/i.test(chart.sourceImage))) &&
+    isRect(chart.crop) && chart.crop.x + chart.crop.width <= chart.sourceWidth + 1 && chart.crop.y + chart.crop.height <= chart.sourceHeight + 1 &&
+    Array.isArray(chart.cells) && chart.cells.length === chart.rows && chart.cells.every((row) =>
+      Array.isArray(row) && row.length === chart.cols && row.every((cell) => cell &&
+        typeof cell.noStitch === 'boolean' && typeof cell.uncertain === 'boolean' && isHex(cell.sourceColor) &&
+        (cell.groupId === null || typeof cell.groupId === 'string') &&
+        (cell.symbol === null || (typeof cell.symbol === 'string' && isSymbolKind(cell.symbol))))));
 }

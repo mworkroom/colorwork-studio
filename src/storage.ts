@@ -1,4 +1,5 @@
 import type { Project } from './model';
+import { packProject, readProject } from './projectFormat.ts';
 
 const DB_NAME = 'colorwork-studio';
 const STORE = 'projects';
@@ -54,7 +55,13 @@ export async function changeRecord(name: string, key: string, change: (store: ID
 }
 
 export async function saveProject(project: Project): Promise<void> {
-  await transact('readwrite', (store) => store.put(project, project.id));
+  const packed = packProject(project);
+  await changeRecord(DB_NAME, project.id, (store, current) => {
+    // Keep the original v1 record outside the project list on first conversion.
+    if (current && typeof current === 'object' && 'version' in current && current.version === 1)
+      store.put({ original: current }, ['legacy', project.id]);
+    store.put(packed, project.id);
+  });
 }
 
 export async function deleteProject(id: string) {
@@ -62,21 +69,23 @@ export async function deleteProject(id: string) {
   const legacy = await transact<Project | undefined>('readonly', store => store.get('current'));
   await transact('readwrite', store => {
     if (legacy?.id === id && id !== 'current') store.delete('current');
+    store.delete(['legacy', id]);
     return store.delete(id);
   });
 }
 
 export async function loadProject(): Promise<Project | undefined> {
   const id = localStorage.getItem('colorwork-studio-current-id');
-  const selected = id ? await transact<Project | undefined>('readonly', (store) => store.get(id)) : undefined;
-  return selected || transact('readonly', (store) => store.get('current'));
+  const selected = id ? await transact('readonly', (store) => store.get(id)) : undefined;
+  return readProject(selected ?? await transact('readonly', (store) => store.get('current')));
 }
 
 export async function listProjects(): Promise<Project[]> {
-  const all = await transact<Project[]>('readonly', (store) => store.getAll());
-  return all.filter((item) => item && item.version === 1 && typeof item.id === 'string')
-    .filter((item, index, entries) => entries.findIndex((other) => other.id === item.id) === index)
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+  // Project keys are strings. Archived originals use array keys, which sort after strings.
+  const all = await transact<unknown[]>('readonly', store => store.getAll(IDBKeyRange.upperBound([], true)));
+  return all.map(readProject).filter((item): item is Project => !!item)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .filter((item, index, entries) => entries.findIndex((other) => other.id === item.id) === index);
 }
 
 export function downloadBlob(blob: Blob, name: string) {

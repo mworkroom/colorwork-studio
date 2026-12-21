@@ -232,6 +232,7 @@ function legendFeature(data: ImageData, rect: Rect): Uint8Array {
 }
 
 export async function detectLegendSymbols(chart: Chart): Promise<{ chart: Chart; count: number }> {
+  if (!chart.sourceImage) throw new Error('Link the original image to find symbols.');
   const image = await loadImage(chart.sourceImage);
   const data = imageData(image);
   const templates = Object.entries(chart.legendSamples || {}).map(([kind, rect]) => {
@@ -258,6 +259,7 @@ export async function detectLegendSymbols(chart: Chart): Promise<{ chart: Chart;
 }
 
 export async function detectMatchingSymbols(chart: Chart, row: number, col: number, kind: SymbolKind): Promise<Chart> {
+  if (!chart.sourceImage) throw new Error('Link the original image to find symbols.');
   const image = await loadImage(chart.sourceImage);
   const data = imageData(image);
   const selected = chart.cells[row][col];

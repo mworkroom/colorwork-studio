@@ -1,0 +1,20 @@
+.access-page{display:grid;min-height:100dvh;place-items:center;background:#f6f7f6;padding:18px}
+.access-panel{width:min(100%,440px);border:1px solid #dce0de;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 12px 36px #1729220a}
+.knit-band{display:block;width:100%;background:#e5dfce}
+.access-content{padding:38px clamp(20px,5vw,44px) 42px;text-align:center}
+.access-content .brand{justify-content:center}
+.access-content .brand strong{font-size:clamp(21px,5vw,29px)}
+.access-content p{margin:20px 0 0;line-height:1.5;color:#52605e;font-size:16px}
+.access-content .primary-button{margin-top:26px;min-height:48px;font-size:16px}
+.access-content .underlined-button{margin-top:12px}
+.access-content [role=alert]{color:#903c28}
+.sign-out{color:#445156;background:transparent;display:grid;place-items:center;border:0;border-radius:7px;flex:none;width:40px;height:42px}
+.sign-out:hover{background:#f1f3f5;color:#111}
+@media(max-width:1200px){
+  .app-header .header-actions{order:1}
+}
+@media(max-width:620px){
+  .app-header .sign-out{margin-left:auto}
+  .app-header .studio-tabs{order:1}
+  .app-header .header-actions{order:2}
+}

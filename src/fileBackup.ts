@@ -1,4 +1,5 @@
-import { validateProject, type Project } from './model';
+import type { Project } from './model';
+import { projectJSON, readProject } from './projectFormat.ts';
 
 const DB_NAME = 'colorwork-studio:file-backup:v1';
 const STORE_NAME = 'settings';
@@ -99,8 +100,9 @@ export async function readProjectBackup(directory: BackupDirectory, id: string):
   if (raw === null) return null;
   let value: unknown;
   try { value = JSON.parse(raw); } catch { throw new Error('The existing backup file is not valid JSON. It was left untouched.'); }
-  if (!validateProject(value) || value.id !== id) throw new Error('The existing backup file is incompatible. It was left untouched.');
-  return { raw, project: value };
+  const project = readProject(value);
+  if (!project || project.id !== id) throw new Error('The existing backup file is incompatible. It was left untouched.');
+  return { raw, project };
 }
 
 function localDate() {
@@ -109,7 +111,7 @@ function localDate() {
 }
 
 export async function writeProjectBackup(directory: BackupDirectory, project: Project, expectedRaw: string | null): Promise<string> {
-  return writeBackup(directory, projectBackupName(project.id), JSON.stringify(project), expectedRaw);
+  return writeBackup(directory, projectBackupName(project.id), projectJSON(project), expectedRaw);
 }
 
 export async function writeBackup(directory: BackupDirectory, name: string, content: string, expectedRaw: string | null): Promise<string> {
@@ -117,7 +119,10 @@ export async function writeBackup(directory: BackupDirectory, name: string, cont
   if (actual === content) return content;
   if (actual !== expectedRaw) throw new BackupConflictError();
   if (actual !== null) {
-    const historyName = name.replace(/\.(colorwork|motif|scarf)\.json$/, `-history-${localDate()}.json`);
+    // Preserve the image-bearing original even if a daily history file already exists.
+    const legacy = name.endsWith('.colorwork.json') && JSON.parse(actual)?.version === 1;
+    const suffix = legacy ? `-legacy-${crypto.randomUUID()}` : `-history-${localDate()}`;
+    const historyName = name.replace(/\.(colorwork|motif|scarf)\.json$/, suffix + '.json');
     if (await readText(directory, historyName) === null) await writeText(directory, historyName, actual);
   }
   await writeText(directory, name, content);
@@ -131,12 +136,12 @@ export async function replaceProjectBackup(directory: BackupDirectory, project: 
     const stamp = new Date().toISOString().replaceAll(':', '-').replace('.', '-');
     await writeText(directory, `colorwork-${project.id}-before-replace-${stamp}-${crypto.randomUUID().slice(0, 8)}.json`, existing);
   }
-  const content = JSON.stringify(project);
+  const content = projectJSON(project);
   await writeText(directory, name, content);
   return content;
 }
 
 export async function saveBrowserSafetyCopy(directory: BackupDirectory, project: Project): Promise<void> {
   const stamp = new Date().toISOString().replaceAll(':', '-').replace('.', '-');
-  await writeText(directory, `colorwork-${project.id}-before-restore-${stamp}-${crypto.randomUUID().slice(0, 8)}.json`, JSON.stringify(project));
+  await writeText(directory, `colorwork-${project.id}-before-restore-${stamp}-${crypto.randomUUID().slice(0, 8)}.json`, projectJSON(project));
 }

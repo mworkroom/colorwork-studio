@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent } from 'react';
 import ImportWizard, { type ImportOptions } from './ImportWizard';
-import { buildChart, detectLegendSymbols, detectMatchingSymbols } from './image';
+import { buildChart, detectLegendSymbols, detectMatchingSymbols, loadImage } from './image';
 import { Glyph } from './glyphs';
 import { ChartGuides } from './GuideLayer';
 import { StudioHeader } from './StudioHeader';
-import { axisNumbers, repeatIndices, repeatNumbers, newProject, nextGroupLabel, SYMBOLS, validateProject, type Cell, type Chart, type PaletteEntry, type Project, type SymbolKind } from './model';
+import { axisNumbers, repeatIndices, repeatNumbers, newProject, nextGroupLabel, SYMBOLS, type Cell, type Chart, type PaletteEntry, type Project, type SymbolKind } from './model';
+import { projectJSON, readProject } from './projectFormat';
 import { deleteProject, downloadBlob, fileSafeName, listProjects, loadProject, saveProject } from './storage';
 import { SavedRow } from './SavedRow';
 import { savePdf } from './pdf';
@@ -14,11 +15,16 @@ type Tool = 'select' | 'paint' | 'no-stitch' | 'symbol';
 type CellPosition = { row: number; col: number };
 type FileBackupState = { kind: 'checking' | 'setup' | 'permission' | 'ready' | 'writing' | 'conflict' | 'error' | 'unsupported'; message: string; folderName?: string };
 const HEX = /^#[0-9a-f]{6}$/i;
-const LOCAL_KEY = 'colorwork-studio-current';
+const LEGACY_KEY = 'colorwork-studio-current';
+const LOCAL_KEY = 'colorwork-studio-current-v2';
+
+function sourceKey(projectId: string, chart: Chart) {
+  return JSON.stringify([projectId, chart.id, chart.createdAt, chart.sourceWidth, chart.sourceHeight]);
+}
 
 function saveLocalCopy(project: Project) {
   try { localStorage.setItem('colorwork-studio-current-id', project.id); } catch { /* IndexedDB can still save. */ }
-  try { localStorage.setItem(LOCAL_KEY, JSON.stringify(project)); }
+  try { localStorage.setItem(LOCAL_KEY, projectJSON(project)); }
   catch { /* IndexedDB remains the main store for larger projects. */ }
 }
 
@@ -108,7 +114,8 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [selectedChartId, setSelectedChartId] = useState<string | null>(null);
   const [selectedCell, setSelectedCell] = useState<CellPosition | null>(null);
-  const [sourceView, setSourceView] = useState(false);
+  const [showSource, setSourceView] = useState(false);
+  const [sources, setSources] = useState(() => new Map<string, string>());
   const [zoom, setZoom] = useState(1.25);
   const [tool, setTool] = useState<Tool>('select');
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
@@ -125,6 +132,7 @@ export default function App() {
   const [fileBackup, setFileBackup] = useState<FileBackupState>({ kind: 'checking', message: 'Checking automatic file backup…' });
   const [backupFolderToken, setBackupFolderToken] = useState(0);
   const uploadRef = useRef<HTMLInputElement>(null);
+  const linkRef = useRef<HTMLInputElement>(null);
   const backupRef = useRef<HTMLInputElement>(null);
   const history = useRef<Project[]>([]);
   const projectRef = useRef(project);
@@ -133,8 +141,20 @@ export default function App() {
   const dragging = useRef(false);
   const touched = useRef(new Set<string>());
   const backupFolder = useRef<BackupDirectory | null>(null);
-  const syncedBackup = useRef(new Map<string, string | null>());
+  // Compare normalized content but keep the actual file bytes for the conflict check.
+  const syncedBackup = useRef(new Map<string, { raw: string | null; content: string | null }>());
   const backupQueue = useRef<Promise<void>>(Promise.resolve());
+
+  // Opening the same project again in this tab should not require another file picker.
+  function rememberImages(projectId: string, charts: Chart[]) {
+    const images = charts.filter(item => item.sourceImage);
+    if (!images.length) return;
+    setSources(current => {
+      const next = new Map(current);
+      for (const item of images) next.set(sourceKey(projectId, item), item.sourceImage!);
+      return next;
+    });
+  }
 
   useEffect(() => onBackupFolderChange(directory => {
     if (backupFolder.current === directory) return;
@@ -147,10 +167,21 @@ export default function App() {
   useEffect(() => {
     loadProject().then((saved) => {
       let local: Project | undefined;
-      try { const raw = localStorage.getItem(LOCAL_KEY); const parsed: unknown = raw ? JSON.parse(raw) : null; if (validateProject(parsed)) local = parsed; } catch { /* Ignore a damaged local copy. */ }
       const currentId = localStorage.getItem('colorwork-studio-current-id');
-      const chosen = local && local.id === currentId && (!saved || (local.id === saved.id && local.updatedAt >= saved.updatedAt)) ? local : saved;
-      if (chosen && validateProject(chosen)) { projectRef.current = chosen; setProject(chosen); setSelectedChartId(chosen.charts[0]?.id || null); setActiveGroupId(chosen.palette[0]?.id || null); }
+      for (const key of [LOCAL_KEY, LEGACY_KEY]) {
+        try {
+          const copy = readProject(JSON.parse(localStorage.getItem(key) || 'null'));
+          if (copy && copy.id === currentId) { local = copy; break; }
+        } catch { /* Ignore a damaged local copy. */ }
+      }
+      const chosen = local && (!saved || (local.id === saved.id && local.updatedAt > saved.updatedAt)) ? local : saved;
+      if (chosen) {
+        rememberImages(chosen.id, chosen.charts);
+        projectRef.current = chosen;
+        setProject(chosen);
+        setSelectedChartId(chosen.charts[0]?.id || null);
+        setActiveGroupId(chosen.palette[0]?.id || null);
+      }
     }).catch(() => setToast('Browser storage is unavailable. Export a project backup to keep your work.')).finally(() => setLoaded(true));
   }, []);
 
@@ -189,10 +220,11 @@ export default function App() {
     setFileBackup({ kind: 'checking', folderName: directory.name, message: 'Checking the project backup file…' });
     readProjectBackup(directory, id).then((file) => {
       if (!active || backupFolder.current !== directory || projectRef.current.id !== id) return;
-      if (file && file.raw !== JSON.stringify(projectRef.current)) {
+      const content = file ? projectJSON(file.project) : null;
+      if (content && content !== projectJSON(projectRef.current)) {
         setFileBackup({ kind: 'conflict', folderName: directory.name, message: 'The folder file differs from this browser project. Choose which version to keep.' });
       } else {
-        syncedBackup.current.set(id, file?.raw ?? null);
+        syncedBackup.current.set(id, { raw: file?.raw ?? null, content });
         setFileBackup({ kind: 'ready', folderName: directory.name, message: file ? 'JSON file is up to date.' : 'Ready to create this project’s JSON file.' });
       }
     }).catch((error) => {
@@ -208,13 +240,12 @@ export default function App() {
       const directory = backupFolder.current;
       const snapshot = projectRef.current;
       if (!directory || snapshot.id !== id) return;
-      if (syncedBackup.current.get(id) === JSON.stringify(snapshot)) return;
       const expected = syncedBackup.current.get(id);
-      if (expected === undefined) return;
+      if (!expected || expected.content === projectJSON(snapshot)) return;
       setFileBackup({ kind: 'writing', folderName: directory.name, message: 'Saving project JSON to the selected folder…' });
       const write = backupQueue.current.then(async () => {
-        const saved = await writeProjectBackup(directory, snapshot, expected);
-        syncedBackup.current.set(id, saved);
+        const saved = await writeProjectBackup(directory, snapshot, expected.raw);
+        syncedBackup.current.set(id, { raw: saved, content: saved });
       });
       backupQueue.current = write.catch(() => undefined);
       void write.then(() => {
@@ -245,7 +276,10 @@ export default function App() {
     return () => clearTimeout(id);
   }, [toast]);
 
-  const chart = project.charts.find((item) => item.id === selectedChartId) || project.charts[0] || null;
+  const selected = project.charts.find((item) => item.id === selectedChartId) || project.charts[0] || null;
+  const linked = selected && sources.get(sourceKey(project.id, selected));
+  const chart = selected && linked && linked !== selected.sourceImage ? { ...selected, sourceImage: linked } : selected;
+  const sourceView = showSource && !!chart?.sourceImage;
   const cell = chart && selectedCell ? chart.cells[selectedCell.row]?.[selectedCell.col] : null;
   const includeChartNames = pdfNamePreference?.projectId === project.id ? pdfNamePreference.value : project.charts.length > 1;
 
@@ -314,7 +348,22 @@ export default function App() {
     if (!file) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { setToast('Choose a PNG, JPEG, or WebP image.'); return; }
     if (file.size > 30 * 1024 * 1024) { setToast('This image is over 30 MB. Choose a smaller image.'); return; }
-    try { setImportFile({ src: await readFile(file), name: file.name }); }
+    const linking = event.target === linkRef.current;
+    try {
+      const src = await readFile(file);
+      if (!linking) { setImportFile({ src, name: file.name }); return; }
+      if (!chart) return;
+      const image = await loadImage(src);
+      if (image.naturalWidth !== chart.sourceWidth || image.naturalHeight !== chart.sourceHeight) {
+        setToast(`Choose the original ${chart.sourceWidth} × ${chart.sourceHeight} image. The selected image is ${image.naturalWidth} × ${image.naturalHeight}.`);
+        return;
+      }
+      if (projectRef.current !== project) return;
+      setSources(current => new Map(current).set(sourceKey(project.id, chart), src));
+      setSourceView(true);
+      setTool('select');
+      setToast('');
+    }
     catch { setToast('The image could not be read.'); }
   }
 
@@ -332,6 +381,7 @@ export default function App() {
           detected = symbols.count;
         } catch { /* The chart remains editable when source symbol matching fails. */ }
       }
+      rememberImages(project.id, [result.chart]);
       commit((current) => ({ ...current, name: current.charts.length ? current.name : options.name, charts: [...current.charts, result.chart], palette: result.palette }));
       setSelectedChartId(result.chart.id);
       setSelectedCell(null);
@@ -349,12 +399,14 @@ export default function App() {
     if (!file) return;
     if (file.size > 100 * 1024 * 1024) { setToast('This backup is over 100 MB.'); return; }
     try {
-      const parsed: unknown = JSON.parse(await file.text());
-      if (!validateProject(parsed)) throw new Error('This is not a compatible Colorwork Studio project.');
+      const parsed = readProject(JSON.parse(await file.text()));
+      if (!parsed) throw new Error('This is not a compatible Colorwork Studio project.');
       history.current = [];
       const restored = { ...parsed, updatedAt: Date.now() };
+      rememberImages(restored.id, restored.charts);
       projectRef.current = restored;
       setProject(restored);
+      setSourceView(false);
       saveLocalCopy(restored);
       void saveProject(restored).catch(() => {});
       setSelectedChartId(restored.charts[0]?.id || null);
@@ -366,7 +418,7 @@ export default function App() {
   }
 
   function exportBackup() {
-    downloadBlob(new Blob([JSON.stringify(project)], { type: 'application/json' }), `${fileSafeName(project.name)}.colorwork.json`);
+    downloadBlob(new Blob([projectJSON(project)], { type: 'application/json' }), `${fileSafeName(project.name)}.colorwork.json`);
     setToast('Project backup downloaded.');
   }
 
@@ -407,7 +459,7 @@ export default function App() {
     try {
       await backupQueue.current;
       const saved = await replaceProjectBackup(directory, snapshot);
-      syncedBackup.current.set(snapshot.id, saved);
+      syncedBackup.current.set(snapshot.id, { raw: saved, content: saved });
       if (projectRef.current.id === snapshot.id) setFileBackup({ kind: 'ready', folderName: directory.name, message: 'Browser version backed up. The previous file was preserved.' });
     } catch (error) {
       setFileBackup({ kind: 'error', folderName: directory.name, message: `Backup replacement failed: ${error instanceof Error ? error.message : 'Unknown error'}` });
@@ -424,15 +476,17 @@ export default function App() {
       const file = await readProjectBackup(directory, current.id);
       if (!file) throw new Error('The folder file is missing.');
       await saveBrowserSafetyCopy(directory, current);
+      rememberImages(file.project.id, file.project.charts);
       history.current = [];
       projectRef.current = file.project;
       setProject(file.project);
+      setSourceView(false);
       saveLocalCopy(file.project);
       await saveProject(file.project);
       setSelectedChartId(file.project.charts[0]?.id || null);
       setSelectedCell(null);
       setActiveGroupId(file.project.palette[0]?.id || null);
-      syncedBackup.current.set(file.project.id, file.raw);
+      syncedBackup.current.set(file.project.id, { raw: file.raw, content: projectJSON(file.project) });
       setFileBackup({ kind: 'ready', folderName: directory.name, message: 'Folder version restored. The former browser version was preserved.' });
     } catch (error) {
       setFileBackup({ kind: 'error', folderName: directory.name, message: `Folder version could not be restored: ${error instanceof Error ? error.message : 'Unknown error'}` });
@@ -447,12 +501,20 @@ export default function App() {
   async function removeProject(id: string) {
     if (projectRef.current.id === id) window.clearTimeout(saveTimer.current);
     await deleteProject(id);
+    const removed = savedProjects.find(item => item.id === id);
+    if (removed) setSources(current => {
+      const next = new Map(current);
+      for (const item of removed.charts) next.delete(sourceKey(id, item));
+      return next;
+    });
     const remaining = savedProjects.filter(item => item.id !== id);
     setSavedProjects(remaining);
     syncedBackup.current.delete(id);
     try {
       if (localStorage.getItem('colorwork-studio-current-id') === id) localStorage.removeItem('colorwork-studio-current-id');
-      if (JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null')?.id === id) localStorage.removeItem(LOCAL_KEY);
+      for (const key of [LOCAL_KEY, LEGACY_KEY]) {
+        if (JSON.parse(localStorage.getItem(key) || 'null')?.id === id) localStorage.removeItem(key);
+      }
     } catch { /* The local safety copy is optional. */ }
     if (projectRef.current.id === id) {
       if (!remaining.length) blank.current = newProject();
@@ -462,6 +524,7 @@ export default function App() {
 
   function selectProject(selected: Project, keepList = false) {
     history.current = [];
+    rememberImages(selected.id, selected.charts);
     projectRef.current = selected;
     setProject(selected);
     if (selected !== blank.current) saveLocalCopy(selected);
@@ -548,6 +611,7 @@ export default function App() {
 
   async function matchSymbols() {
     if (!chart || !selectedCell || !cell) return;
+    if (!chart.sourceImage) { linkRef.current?.click(); return; }
     setBusy(true);
     try {
       const found = await detectMatchingSymbols(chart, selectedCell.row, selectedCell.col, activeSymbol);
@@ -601,6 +665,7 @@ export default function App() {
         <button className="primary-button" onClick={() => uploadRef.current?.click()}><Icon name="upload" size={19} /> Upload image</button>
       </div>
       <input ref={uploadRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={onImageFile} />
+      <input ref={linkRef} aria-label="Link original image" type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={onImageFile} />
       <input ref={backupRef} type="file" accept=".json,.colorwork.json,application/json" hidden onChange={onBackupFile} />
     </StudioHeader>
     <div className="workspace">
@@ -612,7 +677,19 @@ export default function App() {
         <div className="inspector-section sidebar-workspace">
           <label className="sidebar-project-label" htmlFor="project-name">Project name</label>
           <input className="sidebar-project-input" id="project-name" value={project.name} onChange={(event) => commit((current) => ({ ...current, name: event.target.value }))} aria-label="Project name" />
-          <div className="sidebar-view-actions"><div className="segmented"><button className={!sourceView ? 'active' : ''} onClick={() => setSourceView(false)}>Reconstruction</button><button className={sourceView ? 'active' : ''} onClick={() => setSourceView(true)} disabled={!chart}>Source</button></div><button className="icon-button" onClick={doUndo} disabled={!history.current.length} title="Undo" aria-label="Undo"><Icon name="undo" /></button></div>
+          <div className="sidebar-view-actions">
+            <div className="segmented">
+              <button className={!sourceView ? 'active' : ''} onClick={() => setSourceView(false)}>Reconstruction</button>
+              <button className={sourceView ? 'active' : ''} disabled={!chart}
+                onClick={() => chart?.sourceImage ? setSourceView(true) : linkRef.current?.click()}>
+                {chart && !chart.sourceImage ? 'Link source' : 'Source'}
+              </button>
+            </div>
+            <button className="icon-button" onClick={doUndo} disabled={!history.current.length} title="Undo" aria-label="Undo"><Icon name="undo" /></button>
+          </div>
+          {sourceView && <div className="source-info" role="status">Linked for this session only.
+            <button className="underlined-button" onClick={() => linkRef.current?.click()}>Change image</button>
+          </div>}
           <h2 className="sidebar-chart-label">Charts in this project</h2>
           {project.charts.length ? <div className="sidebar-chart-list">
             {project.charts.map((item) => <ChartRow key={item.id} chart={item} selected={chart?.id === item.id}
@@ -653,7 +730,8 @@ export default function App() {
             <label className="check-row"><input type="checkbox" checked={cell.noStitch} onChange={(event) => setCell((current) => ({ ...current, noStitch: event.target.checked, symbol: event.target.checked ? null : current.symbol, uncertain: false }))} /> No stitch</label>
             {cell.groupId && !cell.noStitch ? <button className="underlined-button" onClick={markGroupNoStitch}>Mark this entire group No stitch in this chart</button> : null}
             {cell.uncertain ? <button className="underlined-button" onClick={() => setCell((current) => ({ ...current, uncertain: false }))}>Mark reviewed</button> : null}
-            <button className="secondary-button full" onClick={matchSymbols} disabled={busy}><Icon name="edit" size={16} /> {busy ? 'Matching…' : `Find matching ${activeSymbol} symbols`}</button><p className="helper">Select a clear source cell first. The app uses that image's shape as a sample; confirm matches afterward.</p>
+            <button className="secondary-button full" onClick={matchSymbols} disabled={busy}><Icon name="edit" size={16} /> {busy ? 'Matching…' : chart.sourceImage ? `Find matching ${activeSymbol} symbols` : 'Link source for symbol matching'}</button>
+            <p className="helper">{chart.sourceImage ? 'Select a clear source cell first. Check the matches afterward.' : `Choose the original ${chart.sourceWidth} × ${chart.sourceHeight} image to find similar symbols. Manual edits work without it.`}</p>
           </div> : <p className="quiet-note">Click a chart cell to inspect it.</p>}
         </div>
         {chart ? <div className="inspector-section compact-section"><h2>Repeat boundary</h2><p className="section-help">Use the chart numbers. Columns increase to the left and rows increase upward.</p><div className="repeat-grid">
