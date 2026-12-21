@@ -154,6 +154,17 @@ export function copyArea(rows: string[], area: Area) {
   return rows.slice(area.y, area.y + area.height).map(line => line.slice(area.x, area.x + area.width));
 }
 
+export type FlipDirection = 'horizontal' | 'vertical';
+
+export function flipPixels(rows: string[], direction: FlipDirection, selection: Area | null = null) {
+  const patch = selection ? copyArea(rows, selection) : rows;
+  const flipped = direction === 'horizontal'
+    ? patch.map(line => [...line].reverse().join(''))
+    : patch.slice().reverse();
+  // Clear the old rectangle so transparent cells replace their previous contents.
+  return selection ? place(rows, flipped, selection, selection) : flipped;
+}
+
 export function place(rows: string[], patch: string[], destination: Point, cut?: Area) {
   const result = rows.slice();
   if (cut) for (let i = cut.y; i < cut.y + cut.height; i++) {

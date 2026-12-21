@@ -36,6 +36,23 @@ export async function transact<T>(mode: IDBTransactionMode, action: (store: IDBO
   });
 }
 
+// Read and mutate in the same transaction. A second tab cannot change the
+// record between the revision check and the write.
+export async function changeRecord(name: string, key: string, change: (store: IDBObjectStore, current: unknown) => void) {
+  const db = await database(name);
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
+    const request = store.get(key);
+    request.onsuccess = () => {
+      try { change(store, request.result); }
+      catch (error) { tx.abort(); reject(error); }
+    };
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
 export async function saveProject(project: Project): Promise<void> {
   await transact('readwrite', (store) => store.put(project, project.id));
 }

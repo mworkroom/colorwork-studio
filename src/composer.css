@@ -175,6 +175,7 @@
 .sc-align button{flex:1}
 .sc-settings input[readonly]{color:#526371;background:#f4f6f8}
 .sc-transforms button{white-space:normal;padding:7px}
+.sc-transforms button:last-child{grid-column:1/-1}
 .composer .motif-dialog>footer,.composer .motif-dialog>p{margin:0;padding:14px 22px;font-size:15px}
 .composer .motif-dialog>footer{border-top:1px solid var(--line);flex-wrap:wrap}
 .composer .motif-dialog>footer span{margin-right:auto;color:var(--muted)}

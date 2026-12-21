@@ -7,7 +7,7 @@ import { MotifPixels } from './MotifCanvas';
 import { createMotif, type Motif } from './motif';
 import {
   changeBackground, changeSectionBackground, sectionBackground, changeYarn, layerBounds, layerHeight, layerWarning, matchMonochrome, maxLayerWidth, MAX_ROWS, MAX_WIDTH, newLayer,
-  transformLayer, validDesign, type Canvas, type Design, type Layer, type Scarf, type Yarns,
+  flipLayer, transformLayer, validDesign, type Canvas, type Design, type Layer, type Scarf, type Yarns,
 } from './scarf';
 import { defaultLayout, panelNames, rowRange, sectionKeys, totalRows, type Section, type Workspace } from './workspace';
 
@@ -258,8 +258,9 @@ export function LayerSettings({ layer: l, upright, design: d, latest, yarns, upd
       <label>Height (locked)<input value={height} readOnly /></label>
     </div>
     <div className="sc-pair sc-transforms">
-      <button aria-pressed={l.turned} onClick={() => update({ ...l, turned: !l.turned })}>Rotate 180°</button>
-      <button aria-pressed={l.flipped} onClick={() => update({ ...l, flipped: !l.flipped })}>Mirror</button>
+      <button onClick={() => update(flipLayer(l, 'horizontal'))}>Flip horizontal</button>
+      <button onClick={() => update(flipLayer(l, 'vertical'))}>Flip vertical</button>
+      <button onClick={() => update({ ...l, turned: !l.turned })}>Rotate 180°</button>
       <button aria-pressed={l.inverted} disabled={(l.edited ?? l.source).palette.length > 2}
         title="Swap the two yarn colors" onClick={() => update({ ...l, inverted: !l.inverted })}>Swap colors</button>
       <button onClick={edit}>Edit pixels</button>

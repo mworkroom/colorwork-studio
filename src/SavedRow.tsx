@@ -42,7 +42,9 @@ export function SavedRow({ kind, name, current, open, remove, children }: Props)
       if (pending) e.preventDefault();
     }}>
       <h2>Delete {kind}?</h2>
-      <p>Delete <strong>“{name}”</strong> from this browser? This can’t be undone.</p>
+      {kind === 'motif'
+        ? <p>Move <strong>“{name}”</strong> to Recovery? You can restore it from Saved motifs in this browser.</p>
+        : <p>Delete <strong>“{name}”</strong> from this browser? This can’t be undone.</p>}
       <p>JSON backup files will stay in place.{kind === 'motif' && ' Copies in Composer projects will also stay.'}</p>
       {failed && <p className="error-text" role="alert">Could not delete this {kind}. Please try again.</p>}
       <div className="saved-actions">

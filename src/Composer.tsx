@@ -271,6 +271,7 @@ export default function Composer({ active, library }: Props) {
       </button>}
     </div>}
     </div>
+    {library.warning && <div className="sc-warning" role="alert">Motif library · {library.warning}</div>}
     {(error || warning || outside || docs.failed) && <div className="sc-warning" role="alert">
       {error || warning || (outside ? `${panelNames[outside.section ?? 'canvas']} · ${outside.source.name} — ${layerWarning(panelSize(design, outside.section ?? 'canvas'), outside)}. Fix or hide this layer to export.` : docs.status)}
       {outside && <button onClick={() => focus(single && outside.section === 'neck' ? turnPlacement(outside, design.width, false) : outside)}>Find layer</button>}
@@ -280,7 +281,7 @@ export default function Composer({ active, library }: Props) {
       <aside className="sc-library">
         {proof && side !== 'front' ? <ChartKey yarns={proof.yarns} counts={proof.counts} /> : <>
         <div className="sc-library-head">
-          <div className="motif-heading"><h2>Motif library</h2><button className="motif-link" onClick={() => importRef.current?.click()}>Import</button></div>
+          <div className="motif-heading"><h2>Motif library</h2><button className="motif-link" disabled={library.loading} onClick={() => importRef.current?.click()}>Import</button></div>
           <input type="search" aria-label="Search motifs" placeholder="Search motifs" value={query} onChange={e => search(e.target.value)} />
           <p>Click to add to <strong>{panelNames[panel]}</strong> or drag onto the chart.</p>
         </div>
@@ -346,6 +347,8 @@ export default function Composer({ active, library }: Props) {
           </label>}
           <LayerSettings layer={layer} upright={single} key={layer.id + single} design={canvas} yarns={yarns} latest={library.items.find(m => m.id === layer.source.id)}
             update={changeSettings} resize={resize} edit={() => setModal('edit')} />
+          {!library.loading && !library.items.some(m => m.id === layer.source.id) &&
+            <button className="secondary-button" onClick={() => library.save(layer.source, true)}>Restore original to library</button>}
         </>}
       </aside>
     </div>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blankGrid, clampArea, colorCounts, copyArea, createMotif, flood, inspectPixels, place, readMotif, rectangle, stroke } from '../src/motif.ts';
+import { blankGrid, clampArea, colorCounts, copyArea, createMotif, flipPixels, flood, inspectPixels, place, readMotif, rectangle, stroke } from '../src/motif.ts';
 
 const sample = {
   format: 'colorwork-motif-test', version: 1, name: 'Mask', width: 4, height: 3,
@@ -18,6 +18,19 @@ test('test JSON retains top-left coordinates, one-cell edit, immutable source ga
   assert.deepEqual(reopened.gauge, { stitches: 30, rows: 41 });
   assert.equal(m.rows[2], '0010');
   assert.equal(colorCounts(reopened.rows).get('1'), 5);
+});
+
+test('flips move transparent cells inside the exact selection or the entire grid', () => {
+  const rows = Object.freeze(['01234', '5.678', '9AB.C', 'DEFGH']);
+  const area = { x: 1, y: 1, width: 3, height: 2 };
+  assert.deepEqual(flipPixels(rows, 'horizontal', area), ['01234', '576.8', '9.BAC', 'DEFGH']);
+  assert.deepEqual(flipPixels(rows, 'vertical', area), ['01234', '5AB.8', '9.67C', 'DEFGH']);
+  assert.deepEqual(flipPixels(rows, 'horizontal'), ['43210', '876.5', 'C.BA9', 'HGFED']);
+  assert.deepEqual(flipPixels(rows, 'vertical'), rows.slice().reverse());
+  for (const direction of ['horizontal', 'vertical']) {
+    for (const region of [null, area, { ...area, width: 1 }, { ...area, height: 1 }])
+      assert.deepEqual(flipPixels(flipPixels(rows, direction, region), direction, region), rows);
+  }
 });
 
 test('rejects malformed grids, unsupported metadata and unsafe backup IDs', () => {

@@ -1,4 +1,4 @@
-import { CLEAR, CODES, MAX_SIDE, defaultGauge, readMotif, validGauge, type Gauge, type Grid, type Motif } from './motif.ts';
+import { CLEAR, CODES, MAX_SIDE, defaultGauge, readMotif, validGauge, type FlipDirection, type Gauge, type Grid, type Motif } from './motif.ts';
 import { assemble, defaultLayout, panelSize, sectionKeys, totalRows, type Layout, type Panel, type Section, type Workspace } from './workspace.ts';
 import type { PdfOptions } from './pdfLayout.ts';
 
@@ -203,6 +203,11 @@ export function turnPlacement(l: Layer, stitches: number, clockwise: boolean): L
 export function turnRows(rows: string[], clockwise: boolean) {
   return Array.from({ length: rows[0].length }, (_, x) =>
     rows.map((_, y) => clockwise ? rows[rows.length - 1 - y][x] : rows[y][rows[0].length - 1 - x]).join(''));
+}
+
+export function flipLayer(l: Layer, direction: FlipDirection): Layer {
+  // The stored mirror is horizontal. Combining it with a half-turn flips vertically.
+  return { ...l, flipped: !l.flipped, turned: direction === 'vertical' ? !l.turned : l.turned };
 }
 
 export function placedRows(l: Layer, source: string[]) {

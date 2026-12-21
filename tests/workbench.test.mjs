@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMotif } from '../src/motif.ts';
-import { changeSectionBackground, changeYarn, compose, currentDesign, layerHeight, newLayer, newProject,
+import { changeSectionBackground, changeYarn, compose, currentDesign, flipLayer, layerHeight, newLayer, newProject,
   panelCanvas, readScarf, sectionBackground, transformLayer, turnPlacement, turnRows, updateDesign } from '../src/scarf.ts';
 import { backGrid, doubleChart, knittingRange, storeCustomRows } from '../src/doubleKnitting.ts';
 
@@ -41,6 +41,23 @@ test('adaptive outlines and both grounds follow yarn changes independently', () 
   assert.equal(compose(backDesign).at(-6)[6], '#9988AA');
   assert.equal(compose(next)[2][6], '#9988AA');
   assert.equal(compose(backDesign)[2][2], black);
+});
+
+test('layer flips follow visible axes for scaled, turned and mirrored placements including custom backs', () => {
+  for (const turned of [false, true]) for (const flipped of [false, true]) {
+    const l = { ...make('left'), turned, flipped, width: 5, inverted: true,
+      backMode: 'Custom', customBack: ['010','110','001','1..'] };
+    for (const layer of [l, turnPlacement({ ...l, section: 'neck' }, 9, true)]) {
+      for (const direction of ['vertical', 'horizontal']) {
+        const next = flipLayer(layer, direction);
+        const expected = rows => direction === 'vertical' ? rows.slice().reverse() : rows.map(s => [...s].reverse().join(''));
+        assert.deepEqual(transformLayer(next).rows, expected(transformLayer(layer).rows));
+        assert.deepEqual(backGrid(next, yarns, black).rows, expected(backGrid(layer, yarns, black).rows));
+        assert.equal(next.source, layer.source);
+        assert.deepEqual(flipLayer(next, direction), layer);
+      }
+    }
+  }
 });
 
 test('turning the neck preserves exact resized pixels, transforms and editable backs', () => {

@@ -75,6 +75,27 @@
 .motif-list{padding:12px}
 .motif-list .saved-open{padding:12px;border:none;background:transparent;color:#20262b;border-radius:6px;text-align:left;white-space:normal}
 .motif-list .motif-pixels{width:52px;height:56px}
+.motif-dialog:has(.motif-library-tabs){width:min(620px,95vw)}
+.motif-dialog[open]:has(.motif-library-tabs){display:flex;flex-direction:column}
+.motif-library-tabs{padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.motif-library-tabs button{flex:1}
+.motif-library-tabs~.motif-list{overflow:auto;overscroll-behavior:contain}
+.motif-library-tabs~.motif-list>.saved-row:first-child{margin-top:0}
+.motif-recovery,.library-backup{padding:0 10px 10px}
+.motif-recovery>p,.library-backup p{font-size:15px;margin:6px 0 14px}
+.recovery-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.recovery-row button{min-width:114px}
+.library-backup section{padding-top:8px}
+.library-backup section+section{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.library-backup .motif-actions+p{margin-top:14px}
+.library-warning{margin:0;background:#fff1de;padding:10px 20px;color:#764115;font-size:15px}
+@media(max-width:520px){
+  .motif-library-tabs{padding:10px}
+  .motif-library-tabs button{font-size:14px}
+  .recovery-row{grid-template-columns:auto 1fr;gap:10px}
+  .recovery-row button{grid-column:2;justify-self:start}
+  .motif-recovery,.library-backup{padding:0 4px 8px}
+}
 @media(max-width:1250px){
   .app-header{padding:0 20px;gap:14px}
   .app-header .brand strong{font-size:24px}

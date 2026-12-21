@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { StudioHeader } from './StudioHeader';
-import { SavedRow } from './SavedRow';
+import { MotifLibrary } from './MotifLibrary';
 import { downloadBlob, fileSafeName } from './storage';
-import { CLEAR, CODES, clampArea, colorCounts, copyArea, place, validGauge, type Area, type Gauge, type Motif } from './motif';
+import { CLEAR, CODES, clampArea, colorCounts, copyArea, flipPixels, place, validGauge, type Area, type Gauge, type Motif } from './motif';
 import { useMotifFolder, useMotifs } from './motifStorage';
-import { MotifCanvas, MotifPixels, tools, type Tool } from './MotifCanvas';
+import { MotifCanvas, tools, type Tool } from './MotifCanvas';
 import { Dialog, GaugeFields, MotifImport } from './MotifImport';
 
 const hints: Record<Tool, string> = {
@@ -93,8 +93,8 @@ function PreviewColor({ enabled, color, update }: { enabled: boolean; color: str
   </div>;
 }
 
-export function Editor({ motif, save, active, status, failed, backup, placement = false, yarns = false }: {
-  yarns?: boolean;
+export function Editor({ motif, save, active, status, failed, backup, showBackup, placement = false, yarns = false }: {
+  yarns?: boolean; showBackup?: () => void;
   motif: Motif; save: (m: Motif) => void; active: boolean; status?: string; failed?: boolean; backup?: ReturnType<typeof useMotifFolder>; placement?: boolean;
 }) {
   const [tool, setTool] = useState<Tool>('pencil');
@@ -209,6 +209,10 @@ export function Editor({ motif, save, active, status, failed, backup, placement 
           onBlur={() => { if (name?.trim() && name.trim() !== motif.name) commit({ ...motif, name: name.trim() }); setName(null); }} /></label>
         <div className="motif-heading"><span className={failed ? 'error-text' : 'motif-status'} role="status">{status || 'Saved in browser'}</span>
           <button className="motif-link" onClick={() => setCopyName(motif.name + ' copy')}>Save a copy</button></div>
+        {backup && (failed || backup.blocked || !backup.permission) && <button className="motif-link" onClick={showBackup}>
+          {failed ? 'Download a safety backup…' : backup.blocked ? 'Review backup issue…'
+            : backup.folder ? 'Reconnect backup folder…' : 'Back up motif library…'}
+        </button>}
       </section>}
       <section><h2>Tools</h2>
         <div className="motif-tools">{(Object.keys(tools) as Tool[]).map(key =>
@@ -223,6 +227,13 @@ export function Editor({ motif, save, active, status, failed, backup, placement 
           </div>
           {clipboard && <p>Copied {clipboard[0].length} × {clipboard.length}. Click a destination cell, then paste.</p>}
         </>}
+      </section>
+      <section>
+        <h2>{selection ? `Selection · ${selection.width} × ${selection.height}` : 'Entire motif'}</h2>
+        <div className="motif-tools">
+          <button onClick={() => change(flipPixels(motif.rows, 'horizontal', selection))}>Flip horizontal</button>
+          <button onClick={() => change(flipPixels(motif.rows, 'vertical', selection))}>Flip vertical</button>
+        </div>
       </section>
       <Palette key={activeCode} motif={motif} commit={commit} code={activeCode} yarns={yarns} choose={c => {
         setCode(c); if (tool !== 'fill') setTool('pencil'); select(null);
@@ -247,7 +258,7 @@ export function Editor({ motif, save, active, status, failed, backup, placement 
 
 export default function MotifEditor({ active, library }: { active: boolean; library: ReturnType<typeof useMotifs> }) {
   const { current, items, save, loading, backup } = library;
-  const [dialog, setDialog] = useState<'open' | 'create' | File | null>(null);
+  const [dialog, setDialog] = useState<'open' | 'backup' | 'create' | File | null>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!active) setDialog(null); }, [active]);
   function accept(m: Motif) {
@@ -272,7 +283,8 @@ export default function MotifEditor({ active, library }: { active: boolean; libr
         e.target.value = '';
       }} />
     </StudioHeader>
-    {loading ? <p>Loading motifs…</p> : current ? <Editor key={current.id} motif={current} {...{ save, active, backup }} status={library.status} failed={library.failed} /> :
+    {loading ? <p>Loading motifs…</p> : current ? <Editor key={current.id} motif={current} {...{ save, active, backup }}
+      showBackup={() => setDialog('backup')} status={library.status} failed={!!library.warning} /> :
       <main className="motif-start">
         <div className="motif-star" aria-hidden="true" />
         <h1>Start a motif</h1>
@@ -281,16 +293,11 @@ export default function MotifEditor({ active, library }: { active: boolean; libr
           <button className="primary-button" onClick={() => input.current?.click()}>Import a file</button>
           <button className="secondary-button" onClick={() => setDialog('create')}>Blank grid</button>
         </div>
-        {library.status && <p role="alert">{library.status}</p>}
+        {!!library.recovery.length && <button className="motif-link" onClick={() => setDialog('open')}>Saved motifs &amp; recovery</button>}
+        {library.warning && <p role="alert">{library.warning}</p>}
       </main>}
-    {dialog === 'open' ? <Dialog title="Saved motifs" close={() => setDialog(null)}>
-      <div className="motif-list">
-        {!items.length && <p>No motifs saved in this browser yet.</p>}
-        {items.map(m => <SavedRow kind="motif" key={m.id} name={m.name} current={m.id === current?.id}
-          open={() => { library.open(m); setDialog(null); }} remove={() => library.remove(m.id)}>
-          <MotifPixels grid={m} /><span><strong>{m.name}</strong><small>{m.width} × {m.height} · {new Date(m.updatedAt).toLocaleString()}</small></span>
-        </SavedRow>)}
-      </div>
-    </Dialog> : dialog && <MotifImport file={dialog === 'create' ? null : dialog} close={() => setDialog(null)} accept={accept} />}
+    {dialog === 'open' || dialog === 'backup' ? <MotifLibrary library={library} backup={dialog === 'backup'} close={() => setDialog(null)}>
+      <FolderSection {...backup} />
+    </MotifLibrary> : dialog && <MotifImport file={dialog === 'create' ? null : dialog} close={() => setDialog(null)} accept={accept} />}
   </div>;
 }

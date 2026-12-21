@@ -37,7 +37,7 @@ export function Dialog({ title, close, children }: { title: string; close: () =>
     el.showModal();
     return () => el.close();
   }, []);
-  return <dialog ref={ref} className="motif-dialog" onCancel={close} aria-label={title}>
+  return <dialog ref={ref} className="motif-dialog" onCancel={e => { e.preventDefault(); close(); }} aria-label={title}>
     <header><h2>{title}</h2><button type="button" aria-label="Close" onClick={close}>×</button></header>
     {children}
   </dialog>;

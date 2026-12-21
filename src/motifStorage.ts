@@ -1,17 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { readMotif, type Motif } from './motif';
+import type { Motif } from './motif';
+import { useMotifLibrary } from './useMotifLibrary';
 import { transact } from './storage';
 import {
   BackupConflictError, hasWritePermission, onBackupFolderChange, pickBackupDirectory, rememberBackupDirectory,
   rememberedBackupDirectory, requestWritePermission, supportsFolderBackup, writeBackup, type BackupDirectory,
 } from './fileBackup';
 
-const DB = 'colorwork-studio:motifs:v1';
-const CURRENT = 'colorwork-studio-current-motif';
-
 export function useMotifs(enabled: boolean) {
-  const library = useDocuments(DB, CURRENT, readMotif);
-  const backup = useMotifFolder(enabled ? library.current : null);
+  const library = useMotifLibrary();
+  const backup = useMotifFolder(enabled ? library.items : null);
   return { ...library, backup };
 }
 
@@ -83,24 +81,27 @@ export function useDocuments<T extends DocumentInfo>(database: string, currentKe
   return { items, current, open, save, remove, loading, status, failed };
 }
 
-export function useMotifFolder(current: Motif | null) {
-  return useDocumentFolder(current, 'motif');
+export function useMotifFolder(items: Motif[] | null) {
+  return useDocumentFolder(items, 'motif');
 }
 
-export function useDocumentFolder(current: DocumentInfo | null, kind: 'motif' | 'scarf') {
+export function useDocumentFolder(current: DocumentInfo | DocumentInfo[] | null, kind: 'motif' | 'scarf') {
   const [folder, setFolder] = useState<BackupDirectory | null>(null);
   const [permission, setPermission] = useState(false);
   const [message, setMessage] = useState('Checking folder…');
   const [retry, setRetry] = useState(0);
   const [blocked, setBlocked] = useState(false);
   const queue = useRef(Promise.resolve());
-  const synced = useRef(new WeakMap<BackupDirectory, Map<string, string>>());
+  const synced = useRef(new WeakMap<BackupDirectory, Map<string, DocumentInfo>>());
+  const checked = useRef(new WeakSet<BackupDirectory>());
   const available = supportsFolderBackup();
 
   useEffect(() => onBackupFolderChange(directory => {
+    checked.current.delete(directory);
     setFolder(directory);
     setPermission(true);
     setBlocked(false);
+    setRetry(n => n + 1);
   }), []);
 
   function reportError(error: unknown) {
@@ -133,25 +134,42 @@ export function useDocumentFolder(current: DocumentInfo | null, kind: 'motif' | 
       setPermission(allowed);
       setMessage(allowed ? 'Folder connected.' : 'Folder permission required.');
       setBlocked(false);
-      setRetry(n => n + 1);
     } catch (error) { reportError(error); }
   }
 
   useEffect(() => {
     if (!folder || !permission || !current) return;
     let live = true;
-    const file = `${kind}-${current.id}.${kind}.json`;
-    const cache = synced.current.get(folder) ?? new Map<string, string>();
+    const entries = Array.isArray(current) ? current : [current];
+    const cache = synced.current.get(folder) ?? new Map<string, DocumentInfo>();
     synced.current.set(folder, cache);
+    const checkAll = !checked.current.has(folder);
+    checked.current.add(folder);
     setMessage('Checking backup…');
     setBlocked(false);
     // Finish queued saves even after changing motifs. Never overwrite an unknown file.
     queue.current = queue.current.then(async () => {
-      const raw = JSON.stringify(current);
-      const expected = cache.get(file) ?? null;
-      const saved = await writeBackup(folder, file, raw, expected);
-      cache.set(file, saved);
-      if (live) setMessage('Folder backup up to date.');
+      const conflicts: string[] = [];
+      for (const item of entries) {
+        const file = `${kind}-${item.id}.${kind}.json`;
+        const previous = cache.get(file);
+        if (!checkAll && item === previous) continue;
+        try {
+          await writeBackup(folder, file, JSON.stringify(item), previous ? JSON.stringify(previous) : null);
+          cache.set(file, item);
+        } catch (error) {
+          if (kind !== 'motif' || !(error instanceof BackupConflictError)) throw error;
+          conflicts.push((item as Motif).name);
+        }
+      }
+      if (!live) return;
+      if (conflicts.length) {
+        setBlocked(true);
+        setMessage(`${conflicts.length} folder conflicts including “${conflicts[0]}”. Both copies kept. Download the library for a separate backup.`);
+        return;
+      }
+      const summary = kind === 'motif' ? `${entries.length} motifs backed up` : 'Folder backup up to date';
+      setMessage(`${summary} · ${new Date().toLocaleTimeString()}`);
     }).catch(error => { if (live) reportError(error); });
     return () => { live = false; };
   }, [current, folder, permission, retry, kind]);
