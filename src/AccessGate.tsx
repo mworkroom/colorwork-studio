@@ -7,6 +7,7 @@ type Access = 'checking' | 'signed-out' | 'denied' | 'unavailable' | 'allowed';
 
 function useAccess() {
   const [access, setAccess] = useState<Access>('checking');
+  const [owner,setOwner] = useState('');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!supabase) return;
@@ -40,7 +41,7 @@ function useAccess() {
         try {
           const allowed = await hasAccess(id, request.signal);
           if (request.signal.aborted) return;
-          if (allowed) restoreWorkspace();
+          if (allowed) { setOwner(id); restoreWorkspace(); }
           setAccess(allowed ? 'allowed' : 'denied');
         } catch {
           if (!request.signal.aborted) setAccess('unavailable');
@@ -51,7 +52,7 @@ function useAccess() {
     });
     return () => { cancel(); data.subscription.unsubscribe(); };
   }, [attempt]);
-  return { access, retry: () => { setAccess('checking'); setAttempt(n => n + 1); } };
+  return { access, owner, retry: () => { setAccess('checking'); setAttempt(n => n + 1); } };
 }
 
 // A repeating two-colour stitch chart with contrast stitches along the borders.
@@ -84,11 +85,11 @@ function KnitBand() {
   </svg>;
 }
 
-export function AccessGate({ children }: { children: ReactNode }) {
-  const { access, retry } = useAccess();
+export function AccessGate({ children }: { children: (owner: string) => ReactNode }) {
+  const { access, owner, retry } = useAccess();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  if (access === 'allowed') return children;
+  if (access === 'allowed') return children(owner);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);

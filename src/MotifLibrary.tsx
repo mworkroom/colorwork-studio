@@ -68,7 +68,7 @@ export function MotifLibrary({ library, backup, close, children }: {
         </SavedRow>)}
       </>}
       {tab === 'Recovery' && <div className="motif-recovery">
-        <p>Deleted motifs and one safety copy per edited motif stay in this browser. Restoring never replaces a saved motif.</p>
+        <p>Sync includes deleted motifs and one safety copy per edited motif. Restoring never replaces a saved motif.</p>
         {!recovery.length && <p>No recovery copies yet.</p>}
         {recovery.map(r => {
           const copy = r.kind === 'previous' || items.some(m => m.id === r.motif.id);
@@ -85,7 +85,7 @@ export function MotifLibrary({ library, backup, close, children }: {
       {tab === 'Backup' && <div className="library-backup">
         <section>
           <h2>Library backup · {items.length}</h2>
-          <p>Save all active motifs, including attached images, in one JSON file. Keep it outside this browser. Recovery copies stay here.</p>
+          <p>Save all active motifs, including attached images, in one JSON file. Recovery copies are excluded.</p>
           <div className="motif-actions">
             <button className="primary-button" disabled={!items.length || busy} onClick={() => {
               const stamp = new Date().toISOString().slice(0,10);

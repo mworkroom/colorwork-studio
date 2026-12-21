@@ -186,7 +186,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!loaded || project === blank.current) return;
+    // Other edits save immediately. Opening a project must never re-save a
+    // previously loaded snapshot after a different tab has changed it.
+    if (!loaded || !dragging.current || project === blank.current) return;
     const id = window.setTimeout(() => saveProject(project).catch(() => setToast('Automatic save failed. Export a backup file.')), 450);
     saveTimer.current = id;
     return () => window.clearTimeout(id);
@@ -402,7 +404,9 @@ export default function App() {
       const parsed = readProject(JSON.parse(await file.text()));
       if (!parsed) throw new Error('This is not a compatible Colorwork Studio project.');
       history.current = [];
-      const restored = { ...parsed, updatedAt: Date.now() };
+      const exists = (await listProjects()).some(p => p.id === parsed.id);
+      const restored = { ...parsed, updatedAt: Date.now(),
+        ...(exists ? { id: crypto.randomUUID(), name: parsed.name + ' (restored)' } : {}) };
       rememberImages(restored.id, restored.charts);
       projectRef.current = restored;
       setProject(restored);
@@ -413,7 +417,7 @@ export default function App() {
       setSelectedCell(null);
       setActiveGroupId(restored.palette[0]?.id || null);
       if (backupFolder.current) { setFileBackup({ kind: 'checking', folderName: backupFolder.current.name, message: 'Checking the restored project backup…' }); setBackupFolderToken((value) => value + 1); }
-      setToast('Project restored.');
+      setToast(exists ? 'Opened a separate copy of this project.' : 'Project restored.');
     } catch (cause) { setToast(cause instanceof Error ? cause.message : 'Project could not be opened.'); }
   }
 

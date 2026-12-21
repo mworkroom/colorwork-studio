@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Motif } from './motif';
 import { useMotifLibrary } from './useMotifLibrary';
-import { transact } from './storage';
+import { records, rememberProject, storeProject, transact } from './storage';
 import {
   BackupConflictError, hasWritePermission, onBackupFolderChange, pickBackupDirectory, rememberBackupDirectory,
   rememberedBackupDirectory, requestWritePermission, supportsFolderBackup, writeBackup, type BackupDirectory,
@@ -25,11 +25,15 @@ export function useDocuments<T extends DocumentInfo>(database: string, currentKe
 
   useEffect(() => {
     let live = true;
-    transact<unknown[]>('readonly', store => store.getAll(), database).then(data => {
+    transact<unknown[]>('readonly', store => store.getAll(records()), database).then(data => {
       if (!live) return;
       const valid: T[] = [];
       for (const item of data) {
-        try { valid.push(read(item)); } catch { setStatus('Some saved files could not be read.'); }
+        try {
+          const value = read(structuredClone(item));
+          rememberProject(database,value.id,item);
+          valid.push(value);
+        } catch { setStatus('Some saved files could not be read.'); }
       }
       valid.sort((a, b) => b.updatedAt - a.updatedAt);
       setItems(valid);
@@ -53,7 +57,7 @@ export function useDocuments<T extends DocumentInfo>(database: string, currentKe
     setStatus('Saving…');
     // IndexedDB serializes writes to this store. Submit immediately so a quick
     // reload can't interrupt a change waiting on the previous JS callback.
-    void transact('readwrite', store => store.put(m, m.id), database).then(() => {
+    void storeProject(database,m.id,m).then(() => {
       if (ticket === revision.current) {
         setStatus('Saved in browser');
         setFailed(false);
@@ -65,7 +69,7 @@ export function useDocuments<T extends DocumentInfo>(database: string, currentKe
     });
   }
   async function remove(id: string) {
-    await transact('readwrite', store => store.delete(id), database);
+    await storeProject(database,id);
     const remaining = items.filter(item => item.id !== id);
     setItems(remaining);
     if (current?.id !== id) return;

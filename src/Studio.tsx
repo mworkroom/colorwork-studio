@@ -3,12 +3,17 @@ import App from './App';
 import MotifEditor from './MotifEditor';
 import Composer from './Composer';
 import { useMotifs } from './motifStorage';
+import { CloudGate } from './CloudGate';
 
 function workspace() {
   return location.hash === '#motifs' ? 'motifs' : location.hash === '#composer' ? 'composer' : 'recolor';
 }
 
-export default function Studio() {
+export default function Studio({owner}: {owner:string}) {
+  return <CloudGate owner={owner}><Editors /></CloudGate>;
+}
+
+function Editors() {
   const [page, setPage] = useState(workspace);
   const [visited, setVisited] = useState({ recolor: page === 'recolor', motifs: page === 'motifs', composer: page === 'composer' });
   const library = useMotifs(visited.motifs || visited.composer);

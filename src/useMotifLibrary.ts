@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { readMotif, type Motif } from './motif';
 import { readLibrary, recoveryEntry, sameRevision, shouldProtect, type Recovery } from './motifRecovery';
-import { changeRecord, transact } from './storage';
+import { changeRecord, MOTIFS as DB, records, removeRecord, saved, transact, writeFailed } from './storage';
 
-const DB = 'colorwork-studio:motifs:v1';
 const CURRENT = 'colorwork-studio-current-motif';
 class ChangedInAnotherTab extends Error {}
 
@@ -34,7 +33,7 @@ export function useMotifLibrary() {
 
   useEffect(() => {
     let live = true;
-    transact<unknown[]>('readonly', store => store.getAll(), DB).then(records => {
+    transact<unknown[]>('readonly', store => store.getAll(records()), DB).then(records => {
       if (!live) return;
       const data = readLibrary(records);
       setItems(data.items);
@@ -84,6 +83,8 @@ export function useMotifLibrary() {
       store.put(m, m.id);
     }).then(() => {
       persisted.current.set(m.id, m);
+      if (entry) saved({kind:'recovery',id:entry.key});
+      saved({kind:'motif',id:m.id});
       if (entry) keep(entry);
       if (latest.current.get(m.id) !== m) return;
       setSavedAt({ id: m.id, time: Date.now() });
@@ -93,6 +94,7 @@ export function useMotifLibrary() {
       });
     }).catch(error => {
       if (latest.current.get(m.id) !== m) return;
+      writeFailed({kind:'motif',id:m.id});
       if (entry) firstEdit.current = true;
       const message = error instanceof ChangedInAnotherTab ? 'Changed in another tab.' : 'Browser save failed.';
       setUnsaved(old => new Map(old).set(m.id, message));
@@ -106,8 +108,9 @@ export function useMotifLibrary() {
     await changeRecord(DB, id, (store, actual) => {
       verify(actual, m);
       store.add(entry, entry.key);
-      store.delete(id);
+      removeRecord(store,id);
     });
+    saved({kind:'recovery',id:entry.key},{kind:'motif',id});
     persisted.current.delete(id);
     latest.current.delete(id);
     keep(entry);
@@ -122,11 +125,13 @@ export function useMotifLibrary() {
       if (deleted) {
         const trash = actual as Recovery | undefined;
         if (!trash || !sameRevision(trash.motif,deleted.motif)) throw new ChangedInAnotherTab();
-        store.delete(deleted.key);
+        removeRecord(store,deleted.key);
       }
       for (const m of additions) store.add(m, m.id);
     });
     for (const m of additions) persisted.current.set(m.id, m);
+    saved(...additions.map(m => ({kind:'motif' as const,id:m.id})));
+    if (deleted) saved({kind:'recovery',id:deleted.key});
     setItems(list => [...additions, ...list]);
     if (deleted) setRecovery(list => list.filter(r => r.key !== deleted.key));
     if (!current || additions.length === 1) open(additions[0]);

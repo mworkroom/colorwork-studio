@@ -8,9 +8,9 @@ import { AccessGate } from './AccessGate';
 const Studio = lazy(() => import('./Studio'));
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
-  <AccessGate>
+  <AccessGate>{owner =>
     <Suspense fallback={<main className="access-page" role="status">Opening workspace…</main>}>
-      <Studio />
+      <Studio key={owner} owner={owner} />
     </Suspense>
-  </AccessGate>,
+  }</AccessGate>,
 );

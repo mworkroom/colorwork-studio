@@ -9,6 +9,9 @@ begin
   insert into public.colorwork_documents(kind,id,payload) values ('settings','4e-rollback-test','{}');
   update public.colorwork_documents set revision=2 where id='4e-rollback-test';
   if not found then raise exception 'Owner update denied'; end if;
+  update public.colorwork_documents set revision=2,payload='{"version":1,"data":null}'
+    where owner_id=auth.uid() and kind='settings' and id='4e-rollback-test' and revision=1;
+  if found then raise exception 'Stale delete accepted'; end if;
   insert into storage.objects (bucket_id,name) values ('colorwork-motifs', auth.uid()::text||'/4e-check.png');
   if not exists (select from storage.objects where bucket_id='colorwork-motifs' and name=auth.uid()::text||'/4e-check.png') then raise exception 'Owner cannot see test file'; end if;
   begin

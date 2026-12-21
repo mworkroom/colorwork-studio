@@ -1,0 +1,17 @@
+.studio-identity{display:grid;gap:3px;flex:none}
+.app-header .cloud-status{justify-self:start;display:flex;align-items:center;gap:6px;margin-left:45px;padding:2px 5px;color:#216663;background:transparent;border:0;font-size:14px;font-weight:600;line-height:18px;border-radius:5px}
+.cloud-status[data-warn=true]{color:#a54423}
+.cloud-status:hover{background:#edf3f1}
+.cloud-setup,.cloud-dialog{padding:30px;color:#192426;line-height:1.5;font-size:16px}
+.cloud-setup .brand{justify-content:center}
+.cloud-setup h1,.cloud-dialog h2{font-size:21px;margin:24px 0 12px}
+.cloud-setup dl{padding:12px 16px;background:#f2f6f5;border-radius:8px}
+.cloud-setup dl div{display:flex;justify-content:space-between;padding:3px 0}
+.cloud-setup dd{font-weight:600}
+.cloud-setup p{margin:16px 0;color:#465454}
+.cloud-setup .underlined-button{display:block;margin:16px auto 0}
+.cloud-dialog{border-radius:14px;border:1px solid #ccd8d8;width:min(440px,94vw);overflow-wrap:anywhere}
+.cloud-dialog::backdrop{background:#11262955}
+.cloud-dialog h2{margin-top:0}
+.cloud-dialog footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:24px}
+@media(max-width:620px){.cloud-setup{padding:20px}.cloud-setup .brand strong{font-size:21px}}
