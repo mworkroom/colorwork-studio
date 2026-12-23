@@ -7,7 +7,7 @@ export const kinds = ['recovery', 'motif', 'recolor', 'composer'] as const;
 export type Kind = typeof kinds[number];
 export type Key = { kind: Kind; id: string };
 export type Base = { revision: number; hash: string };
-export type Wire = { version: 1; data: unknown; png?: string };
+export type Wire = { version: 1; data: unknown; png?: string; trash?: Trash };
 export type Row = Key & { revision: number; payload: Wire };
 
 export const keyOf = ({kind,id}: Key) => kind + ':' + id;
@@ -24,6 +24,16 @@ export function normalize({kind,id}: Key, raw: unknown) {
   return 'charts' in item ? packProject(item) : item;
 }
 export type RecordData = ReturnType<typeof normalize>;
+type Project = Extract<RecordData, {charts: unknown} | {designs: unknown}>;
+export type Trash = { savedAt: number; project: Project };
+export function readTrash(key: Key, raw: unknown): Trash {
+  const item = raw as Trash;
+  if ((key.kind !== 'recolor' && key.kind !== 'composer') || !Number.isSafeInteger(item?.savedAt))
+    throw new Error('Invalid deleted project.');
+  const project = normalize(key,item.project);
+  if (!('charts' in project || 'designs' in project)) throw new Error('Expected a project.');
+  return {savedAt:item.savedAt,project};
+}
 export function sameRecovery(a: RecordData | null | undefined, b: RecordData | null) {
   return !!a && !!b && 'motif' in a && 'motif' in b && a.key === b.key
     && canonical(a.motif) === canonical(b.motif);
@@ -51,10 +61,11 @@ export async function digest(data: string) {
   return Array.from(sum, n => n.toString(16).padStart(2, '0')).join('');
 }
 
-export async function encode(value: RecordData | null) {
+export async function encode(value: RecordData | null, trash?: Trash) {
   const motif = value && ('motif' in value ? value.motif : 'rows' in value ? value : undefined);
   const image = motif?.sourceImage;
   let payload: Wire = {version: 1, data: value};
+  if (trash && value === null) payload.trash = trash;
   if (image && motif) {
     const {sourceImage: _image, ...clean} = motif;
     const data = value && 'motif' in value ? {...value, motif: clean} : clean;
@@ -65,6 +76,7 @@ export async function encode(value: RecordData | null) {
 
 export async function decode(key: Key, payload: Wire, download: (hash: string) => Promise<string>) {
   if (payload.version !== 1) throw new Error('Unknown cloud format.');
+  if (payload.trash !== undefined && payload.data !== null) throw new Error('Unexpected deleted project.');
   if (payload.data === null && !payload.png) return null;
   const value = normalize(key, payload.data);
   if (payload.png) {
@@ -85,4 +97,4 @@ export function reconcile(local: string | undefined, base: Base | undefined, rem
   return 'conflict';
 }
 
-export type Entry = Key & {value: RecordData | null};
+export type Entry = Key & {value: RecordData | null; trash?: Trash};

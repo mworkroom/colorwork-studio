@@ -12,8 +12,10 @@ export function saved(...keys: Key[]) {
 export function writeFailed(key: Key) {
   window.dispatchEvent(new CustomEvent('colorwork-write-error',{detail:key}));
 }
-export function removeRecord(store: IDBObjectStore, id: string) {
-  store.put(true, ['removed',id]);
+export function removeRecord(store: IDBObjectStore, id: string, project?: unknown) {
+  // Keep a single snapshot in the existing deletion marker. Motifs have their
+  // own recovery records. A failed snapshot write aborts the deletion too.
+  store.put(project ? {savedAt:Date.now(),project} : true, ['removed',id]);
   store.delete(id);
 }
 const STORE = 'projects';
@@ -93,7 +95,7 @@ export async function storeProject(db: string, id: string, value?: unknown) {
       store.put({ original: current }, ['legacy', id]);
     if (value) store.put(value,id);
     else {
-      removeRecord(store,id);
+      removeRecord(store,id,current);
       if (db === DB_NAME && id !== 'current') {
         const legacy = store.get('current');
         legacy.onsuccess = () => { if (legacy.result?.id === id) store.delete('current'); };

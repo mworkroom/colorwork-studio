@@ -1,13 +1,13 @@
-import { changeRecord, COMPOSER, DB_NAME, MOTIFS, records, transact } from './storage.ts';
-import { keyOf, localCopy, normalize, type Base, type Entry, type Key, type RecordData } from './cloudFormat.ts';
+import { changeRecord, COMPOSER, database, DB_NAME, MOTIFS, records, rememberProject, saved, transact } from './storage.ts';
+import { canonical, keyOf, localCopy, normalize, readTrash, type Base, type Entry, type Key, type RecordData, type Trash } from './cloudFormat.ts';
 import { packProject, readProject } from './projectFormat.ts';
 
 const stores = [DB_NAME,MOTIFS,COMPOSER];
-const db = (key: Key) => key.kind === 'recolor' ? DB_NAME : key.kind === 'composer' ? COMPOSER : MOTIFS;
+export const db = (key: Key) => key.kind === 'recolor' ? DB_NAME : key.kind === 'composer' ? COMPOSER : MOTIFS;
 const current = 'colorwork-studio-current-id';
 const copies = ['colorwork-studio-current-v2','colorwork-studio-current'];
 const baseKey = (owner: string, key: Key) => ['cloud',owner,key.id];
-export type Local = Key & {raw: unknown; value?: RecordData | null; base?: Base};
+export type Local = Key & {raw: unknown; value?: RecordData | null; base?: Base; trash?: Trash};
 
 function identify(name: string, id: string): Key {
   return {id,kind:name === DB_NAME ? 'recolor' : name === COMPOSER ? 'composer' :
@@ -36,7 +36,8 @@ export async function readLocal(owner: string, key: Key): Promise<Local> {
     transact('readonly',s => s.get(['removed',key.id]),name),
     transact<Base | undefined>('readonly',s => s.get(baseKey(owner,key)),name),
   ]);
-  return {...key, raw,base, value: raw !== undefined ? normalize(key,raw) : removed ? null : undefined};
+  const trash = raw === undefined && removed && removed !== true ? readTrash(key,removed) : undefined;
+  return {...key, raw,base,trash, value: raw !== undefined ? normalize(key,raw) : removed ? null : undefined};
 }
 
 // The legacy "current" alias and the most recent emergency browser copy can
@@ -81,14 +82,16 @@ export async function prepareRecolor(owner: string) {
 // Commit the remote baseline and any replacement together. Never replace an edit
 // made while the download was in flight, even when Web Locks are unavailable.
 export async function checkpoint(owner: string, local: Local, next: Base,
-  replacement?: RecordData | null, preserve = false) {
+  replacement?: RecordData | null, preserve = false, trash?: Trash) {
   const copy = preserve && local.value ? localCopy(local.value) : undefined;
   await changeRecord(db(local),local.id,(store,raw) => {
     const prior = store.get(baseKey(owner,local));
     const removed = store.get(['removed',local.id]);
     removed.onsuccess = () => {
       const changed = JSON.stringify(raw) !== JSON.stringify(local.raw) ||
-        (raw === undefined && !!removed.result !== (local.value === null));
+        (raw === undefined && (!!removed.result !== (local.value === null) ||
+          (!!removed.result && removed.result !== true) !== !!local.trash ||
+          (local.trash && canonical(readTrash(local,removed.result)) !== canonical(local.trash))));
       if (JSON.stringify(prior.result) !== JSON.stringify(local.base) ||
           (changed && replacement !== undefined)) {
         store.transaction.abort();
@@ -103,9 +106,8 @@ export async function checkpoint(owner: string, local: Local, next: Base,
       }
       store.put(next,baseKey(owner,local));
       if (changed) return;
-      if (replacement === null || (replacement === undefined && local.value === null))
-        store.put(true,['removed',local.id]);
-      else store.delete(['removed',local.id]);
+      if (replacement === null) store.put(trash ?? true,['removed',local.id]);
+      else if (replacement || local.value !== null) store.delete(['removed',local.id]);
     };
   });
   if (replacement !== undefined && local.kind === 'recolor') {
@@ -123,26 +125,90 @@ export async function checkpoint(owner: string, local: Local, next: Base,
 export async function inventory() {
   const entries: Entry[] = [];
   await Promise.all(stores.map(async name => {
-    const all = await transact('readonly',s => s.getAll(records()),name);
+    const [all, removed] = await Promise.all([
+      transact('readonly',s => s.getAll(records()),name),
+      name === MOTIFS ? [] : transact('readonly',s => s.getAll(IDBKeyRange.bound(['removed'],['removed',[]])),name),
+    ]);
     for (const raw of all) {
-      const key = identify(name,raw.key ?? raw.id);
+      const key = identify(name,name === MOTIFS ? raw.key ?? raw.id : raw.id);
       entries.push({...key,value:normalize(key,raw)});
+    }
+    for (const item of removed) {
+      if (item === true || all.some(r => r.id === item.project?.id)) continue;
+      const key = identify(name,item.project.id);
+      entries.push({...key,value:null,trash:readTrash(key,item)});
     }
   }));
   return entries;
 }
 
-export async function backupArchive(entries: Entry[]) {
-  const {zipSync,strToU8} = await import('fflate');
-  const files: Record<string,Uint8Array> = {};
-  entries.forEach(({kind,value},i) => {
-    if (!value) return;
-    const item = 'motif' in value ? value.motif : value;
-    const ext = kind === 'recolor' ? 'colorwork' : kind === 'composer' ? 'scarf' : 'motif';
-    const name = item.name.replace(/[^\p{L}\p{N} _-]/gu,'_').slice(0,65);
-    files[kind + '/' + (i+1) + '-' + name + '.' + ext + '.json'] = strToU8(JSON.stringify(item));
-  });
-  files['manifest.json'] = strToU8(JSON.stringify(entries.map(({kind,id,value}) =>
-    value && 'motif' in value ? {kind,id,savedAt:value.savedAt} : {kind,id})));
-  return new Blob([zipSync(files,{level:1}) as Uint8Array<ArrayBuffer>], {type:'application/zip'});
+export { backupArchive } from './backupFormat.ts';
+
+function locked<T>(owner: string, task: () => Promise<T>) {
+  return navigator.locks ? navigator.locks.request('colorwork-sync:'+owner, task) : task();
+}
+
+export async function recoverProject(owner: string, entry: Entry) {
+  const {id,trash} = entry;
+  if (!trash) throw new Error('Missing deleted project.');
+  await locked(owner,() => changeRecord(db(entry),id,(store,raw) => {
+    if (raw !== undefined) throw new Error('This project already exists.');
+    const marker = store.get(['removed',id]);
+    marker.onsuccess = () => {
+      if (!marker.result || marker.result === true || canonical(readTrash(entry,marker.result)) !== canonical(trash)) {
+        store.transaction.abort();
+        return;
+      }
+      store.add(trash.project,id);
+      store.delete(['removed',id]);
+    };
+  }));
+  rememberProject(db(entry),id,trash.project);
+  saved({kind:entry.kind,id});
+}
+
+// IndexedDB transactions are scoped to one database. Commit motifs and their
+// recovery rows together, then each project store. A retry skips prior imports.
+export async function mergeBackup(owner: string, before: Entry[], additions: Entry[]) {
+  const committed: Key[] = [];
+  try {
+    await locked(owner,async () => {
+      const baseline = new Map(before.map(entry => [keyOf(entry),entry]));
+      const now = await inventory();
+      if (now.length !== before.length || now.some(entry => canonical(baseline.get(keyOf(entry))) !== canonical(entry)))
+        throw new Error('Data changed during review.');
+      for (const name of [MOTIFS,DB_NAME,COMPOSER]) {
+        const group = additions.filter(entry => db(entry) === name);
+        if (!group.length) continue;
+        const connection = await database(name);
+        await new Promise<void>((resolve,reject) => {
+          const tx = connection.transaction('projects','readwrite');
+          const store = tx.objectStore('projects');
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error ?? new Error('Saved work changed.'));
+          for (const {id,value,trash} of group) {
+            const live = store.getKey(id);
+            const marker = store.get(['removed',id]);
+            marker.onsuccess = () => {
+              if (live.result !== undefined || (marker.result && marker.result !== true)) {
+                tx.abort();
+                return;
+              }
+              if (trash) store.put(trash,['removed',id]);
+              else {
+                store.add(value,id);
+                store.delete(['removed',id]);
+              }
+            };
+          }
+        });
+        for (const entry of group) {
+          if (name !== MOTIFS && entry.value) rememberProject(name,entry.id,entry.value);
+          committed.push({kind:entry.kind,id:entry.id});
+        }
+      }
+    });
+  } finally {
+    if (committed.length) saved(...committed);
+  }
 }

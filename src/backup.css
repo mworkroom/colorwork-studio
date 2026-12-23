@@ -1,0 +1,33 @@
+.studio-backup{width:min(550px,94vw);max-height:90dvh;border:1px solid #dce2df;border-radius:16px;padding:0;color:#192426;background:#fff;box-shadow:0 18px 60px #15282626;line-height:1.5;font-size:16px;overflow-wrap:anywhere}
+.studio-backup[open]{display:flex;flex-direction:column}
+.studio-backup::backdrop{background:#11262955}
+.studio-backup header,.studio-backup footer{display:flex;align-items:center;padding:16px 24px;gap:10px;flex-wrap:wrap}
+.studio-backup header{justify-content:space-between;border-bottom:1px solid #e2e7e6}
+.studio-backup header button{width:36px;height:36px;border-radius:8px;font-size:24px;border:0;background:#f2f5f5}
+.studio-backup h2{font-size:22px;margin:0}
+.studio-backup h3{font-size:17px;margin:18px 0 8px}
+.studio-backup footer{justify-content:flex-end;border-top:1px solid #e2e7e6}
+.studio-backup p{margin:14px 0;color:#435051}
+.studio-backup p[role=alert]{color:#98371b}
+.studio-backup p[role=status]{color:#865214}
+.backup-scroll{overflow:auto;padding:0 24px;overscroll-behavior:contain}
+.studio-backup table{width:100%;border-spacing:0;text-align:right;font-variant-numeric:tabular-nums;font-size:15px}
+.studio-backup :is(th,td){padding:7px 10px;border-bottom:1px solid #e8eeeb}
+.studio-backup tr th:first-child{text-align:left}
+.studio-backup tbody th{font-weight:500}
+.studio-backup thead th{background:#edf5f2;color:#24524c;font-size:14px}
+.studio-backup thead th:first-child{border-radius:8px 0 0 0}
+.studio-backup thead th:last-child{border-radius:0 8px 0 0}
+.backup-stamps{margin:15px 0;display:grid;grid-template-columns:auto auto;gap:6px 10px;font-size:14px;color:#485458}
+.backup-stamps span:nth-child(even){text-align:right}
+.backup-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #e8eeeb}
+.backup-row small{display:block;color:#556269;font-size:14px}
+.backup-row select{border-radius:8px;border:1px solid #bfcac8;padding:9px;background:white}
+.backup-row :is(button,select){flex:none}
+.backup-hint{font-size:14px}
+@media(max-width:520px){
+  .studio-backup :is(header,footer){padding:12px 14px}
+  .backup-scroll{padding:0 14px}
+  .studio-backup :is(th,td){font-size:14px;padding:7px 4px}
+  .studio-backup footer button{flex:auto;padding:0 9px}
+}

@@ -44,7 +44,7 @@ export function SavedRow({ kind, name, current, open, remove, children }: Props)
       <h2>Delete {kind}?</h2>
       {kind === 'motif'
         ? <p>Move <strong>“{name}”</strong> to Recovery? You can restore it from Saved motifs.</p>
-        : <p>Delete <strong>“{name}”</strong>? This can’t be undone.</p>}
+        : <p>Move <strong>“{name}”</strong> to Deleted projects? Restore it from Backups under the studio name.</p>}
       <p>This change will apply to other devices when synced.</p>
       <p>JSON backup files will stay in place.{kind === 'motif' && ' Copies in Composer projects will also stay.'}</p>
       {failed && <p className="error-text" role="alert">Could not delete this {kind}. Please try again.</p>}

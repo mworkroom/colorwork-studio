@@ -1,7 +1,10 @@
 .studio-identity{display:grid;gap:3px;flex:none}
-.app-header .cloud-status{justify-self:start;display:flex;align-items:center;gap:6px;margin-left:45px;padding:2px 5px;color:#216663;background:transparent;border:0;font-size:14px;font-weight:600;line-height:18px;border-radius:5px}
-.cloud-status[data-warn=true]{color:#a54423}
-.cloud-status:hover{background:#edf3f1}
+.cloud-tools{display:flex;align-items:center;gap:5px;justify-content:flex-end}
+.app-header .cloud-tools button{display:flex;align-items:center;gap:5px;padding:3px 4px;color:#216663;background:transparent;border:0;font-size:14px;font-weight:600;line-height:18px;border-radius:5px}
+.cloud-tools::before{content:'';order:1;height:14px;width:1px;background:#cdd6d5}
+.app-header .cloud-tools .backup-open{order:2;color:#485458}
+.app-header .cloud-tools .cloud-status[data-warn=true]{color:#a54423}
+.app-header .cloud-tools button:hover{background:#edf3f1}
 .cloud-setup,.cloud-dialog{padding:30px;color:#192426;line-height:1.5;font-size:16px}
 .cloud-setup .brand{justify-content:center}
 .cloud-setup h1,.cloud-dialog h2{font-size:21px;margin:24px 0 12px}

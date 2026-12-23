@@ -1,4 +1,4 @@
-import { canonical, decode, digest, encode, keyOf, reconcile, sameRecovery, titleOf, type Key, type Row } from './cloudFormat.ts';
+import { canonical, decode, digest, encode, keyOf, readTrash, reconcile, sameRecovery, titleOf, type Key, type Row } from './cloudFormat.ts';
 import { checkpoint, indexLocal, readLocal, type Local } from './cloudLocal.ts';
 import type { CloudApi, Head } from './cloudApi';
 
@@ -35,7 +35,7 @@ export function syncEngine(owner: string, api: CloudApi, signal: AbortSignal, no
   async function syncOne(key: Key, local: Local, opening: boolean, head?: Head) {
     const label = keyOf(key);
     const base = local.base;
-    const encoded = local.value === undefined ? undefined : await encode(local.value);
+    const encoded = local.value === undefined ? undefined : await encode(local.value,local.trash);
     let remote = base;
     let row: Row | null = null;
     if (head?.revision !== base?.revision) {
@@ -61,10 +61,11 @@ export function syncEngine(owner: string, api: CloudApi, signal: AbortSignal, no
       row ??= await api.read(key);
       if (!row || !remote || remote.revision !== row.revision) throw new Error('Cloud changed during download.');
       const value = await decode(key,row.payload,api.download);
-      if ((await encode(value)).hash !== remote.hash) throw new Error('Cloud data could not be verified.');
+      const trash = row.payload.trash && readTrash(key,row.payload.trash);
+      if ((await encode(value,trash)).hash !== remote.hash) throw new Error('Cloud data could not be verified.');
       if (row.payload.png) images.set(row.payload.png,Promise.resolve());
       signal.throwIfAborted();
-      const copy = await checkpoint(owner,local,remote,value,action === 'conflict' && !sameRecovery(local.value,value));
+      const copy = await checkpoint(owner,local,remote,value,action === 'conflict' && !sameRecovery(local.value,value),trash);
       if (copy) {
         report({copied:[...state.copied,copy.value.name]});
         const next = {kind:copy.kind,id:copy.id};

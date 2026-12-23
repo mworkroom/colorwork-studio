@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { BackupDialog, recordDownload } from './BackupDialog';
 import { Brand, CloudStatus } from './StudioHeader';
 import { cloudApi } from './cloudApi';
 import { backupArchive, inventory, prepareRecolor } from './cloudLocal';
@@ -10,13 +11,14 @@ import './cloud.css';
 type Stage = 'checking' | 'backup' | 'ready' | 'failed' | 'local';
 const names = {motif:'Motifs',recovery:'Recovery copies',recolor:'Recolor projects',composer:'Composer projects'};
 
-function Status({state,local,retry}: {state:Report;local:boolean;retry:()=>void}) {
+function Status({state,local,retry,backups}: {state:Report;local:boolean;retry:()=>void;backups:()=>void}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const conflict = state.stale || state.conflicts.length > 0;
   const label = state.localErrors ? 'Save failed' : local ? 'Saved locally' : conflict ? 'Conflict' : state.pending ? 'Saving…'
     : state.failed ? 'Sync failed' : state.updates ? 'Updates ready' : state.copied.length ? 'Copies saved' : 'Synced';
   const reload = () => location.reload();
   return <>
+    <div className="cloud-tools">
     <button className="cloud-status" data-warn={local || conflict || !!state.failed || !!state.localErrors}
       onClick={() => dialog.current?.showModal()} aria-haspopup="dialog">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -24,6 +26,8 @@ function Status({state,local,retry}: {state:Report;local:boolean;retry:()=>void}
       </svg>
       <span role="status">{label}</span>
     </button>
+    <button className="backup-open" onClick={backups} aria-haspopup="dialog">Backups</button>
+    </div>
     <dialog ref={dialog} className="cloud-dialog" aria-label="Cloud sync" onKeyDown={e => e.stopPropagation()}>
       <h2>Cloud sync</h2>
       {state.localErrors ? <p role="alert">Changes could not be saved in this browser. Download the affected projects or motif library before leaving.</p>
@@ -54,6 +58,8 @@ export function CloudGate({owner,children}:{owner:string;children:ReactNode}) {
   const [archive,setArchive] = useState<Blob>();
   const [downloaded,setDownloaded] = useState(false);
   const [attempt,setAttempt] = useState(0);
+  const [backups,setBackups] = useState(false);
+  const [generation,setGeneration] = useState(0);
   const engine = useRef<ReturnType<typeof syncEngine> | undefined>(undefined);
   const flag = 'colorwork-studio:sync:v1:' + owner;
   useEffect(() => {
@@ -67,7 +73,7 @@ export function CloudGate({owner,children}:{owner:string;children:ReactNode}) {
         if (entries.length) {
           const zip = await backupArchive(entries);
           if (signal.aborted) return;
-          setCounts(kinds.map(kind => entries.filter(e => e.kind === kind).length));
+          setCounts([...kinds.map(kind => entries.filter(e => e.kind === kind && !e.trash).length),entries.filter(e => e.trash).length]);
           setArchive(zip);
           setStage('backup');
           return;
@@ -84,8 +90,14 @@ export function CloudGate({owner,children}:{owner:string;children:ReactNode}) {
     return () => controller.abort();
   },[owner,flag,attempt]);
   if (stage === 'ready' || stage === 'local') {
-    const status = <Status state={report} local={stage === 'local'} retry={() => void engine.current?.retry()} />;
-    return <CloudStatus.Provider value={status}>{children}</CloudStatus.Provider>;
+    const status = <Status state={report} local={stage === 'local'} retry={() => void engine.current?.retry()} backups={() => setBackups(true)} />;
+    return <CloudStatus.Provider value={status}>
+      <Fragment key={generation}>{children}</Fragment>
+      {backups && <BackupDialog owner={owner} report={report} local={stage === 'local'} close={refresh => {
+        setBackups(false);
+        if (refresh) setGeneration(n => n+1);
+      }} />}
+    </CloudStatus.Provider>;
   }
   function proceed() {
     if (stage === 'backup') localStorage.setItem(flag,'1');
@@ -100,9 +112,12 @@ export function CloudGate({owner,children}:{owner:string;children:ReactNode}) {
         {stage === 'backup' && archive ? <>
           <h1>Back up before syncing</h1>
           <p>Save a ZIP of this browser’s work first. Each file can be opened in its workspace.</p>
-          <dl>{kinds.map((kind,i) => <div key={kind}><dt>{names[kind]}</dt><dd>{counts[i]}</dd></div>)}</dl>
+          <dl>{kinds.map((kind,i) => <div key={kind}><dt>{names[kind]}</dt><dd>{counts[i]}</dd></div>)}
+            {!!counts[kinds.length] && <div><dt>Deleted projects</dt><dd>{counts[kinds.length]}</dd></div>}
+          </dl>
           <button className={downloaded ? 'secondary-button full' : 'primary-button full'} onClick={() => {
             downloadBlob(archive,'Colorwork-backup-' + new Date().toISOString().slice(0,10) + '.zip');
+            recordDownload(owner);
             setDownloaded(true);
           }}>Download backup</button>
           {downloaded && <>
