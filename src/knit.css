@@ -42,22 +42,73 @@
 .knit-details b{margin-top:auto;padding-top:16px;font-size:18px;color:var(--accent)}
 .knit-cards .text-button{position:absolute;bottom:8px;right:5px;color:#6c5050}
 .knit-cards .text-button:hover{color:#a23221;text-decoration:underline}
-.knit-view{display:flex;flex:1;flex-direction:column;min-height:0}
+.knit-view{display:flex;flex:1;flex-direction:column;min-height:0;user-select:none;-webkit-user-select:none}
 .knit-view p{margin:5px 16px}
-.knit-controls{padding:12px 24px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
-.knit-title{flex:1;min-width:170px;color:var(--muted);font-size:15px}
-.knit-title h1{margin:0 0 3px;font-size:19px;color:#192327;overflow-wrap:anywhere}
+.knit-view button{touch-action:manipulation}
+.knit-controls{padding:7px 16px;gap:12px;border-bottom:1px solid var(--line)}
+.knit-title{flex:1;min-width:0;color:var(--muted);font-size:14px}
+.knit-title h1,.knit-title span{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.knit-title h1{margin:0 0 2px;font-size:18px;color:#192327}
+.knit-back span,.knit-step button>span{font-size:26px;line-height:.9}
 .knit-controls select{width:auto}
-.knit-step{margin-left:auto}
-.knit-step strong{text-align:center;min-width:140px;font-size:24px}
-.knit-step small{display:block;font-size:14px;color:var(--muted);font-weight:500;margin-top:3px}
-.knit-scroll{flex:1;overflow:auto;overscroll-behavior:contain;padding:12px;background:#f1f4f5}
-.knit-scroll svg{display:block;background:white;cursor:pointer;user-select:none;-webkit-user-select:none}
+.knit-zoom{display:flex;border:1px solid #cbd1d6;border-radius:8px;overflow:hidden}
+.knit-zoom button{border:0;background:white;min-width:44px;height:42px;font-size:23px;color:#233237}
+.knit-zoom button:nth-child(2){border-inline:1px solid var(--line);font-size:15px;font-weight:600;min-width:54px}
+.knit-zoom button:focus-visible{outline-offset:-3px}
+.knit-zoom button:hover{background:#f2f6f6}
+.knit-settings i{width:17px;height:17px;border-radius:50%;border:1px solid #0002}
+.knit-stage{flex:1;position:relative;min-height:0;overflow:hidden;background:#f1f4f5}
+.knit-scroll{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;touch-action:pan-x pan-y}
+.knit-paper{margin:auto}
+.knit-grid{position:relative;background:white}
+.knit-repeat{position:absolute;pointer-events:none;outline:3px solid #e43d58;outline-offset:-1.5px}
+.knit-grid>svg,.knit-axis{display:block;background:white}
+.knit-grid>svg{cursor:pointer}
 .knit-scroll text{font-size:15px;text-anchor:middle;dominant-baseline:central;fill:#273538;font-weight:600}
+.knit-marker{position:absolute;top:0;bottom:0;width:24px;margin-left:-12px;cursor:ew-resize;touch-action:none}
+.knit-marker::before{content:'';position:absolute;left:10px;width:4px;height:100%;background:#0860cd;box-shadow:0 0 0 1px #fffc}
+.knit-marker span{position:sticky;top:6px;display:grid;place-items:center;width:24px;height:28px;background:#0860cd;color:white;box-shadow:0 0 0 1px white;border-radius:5px;font-size:15px;font-weight:700}
+.knit-dock{position:absolute;left:50%;transform:translateX(-50%);background:#142329ee;border:1px solid #ffffff61;border-radius:18px;padding:25px 12px 12px;color:white;box-shadow:0 4px 18px #0c1c2c38;max-width:calc(100% - 20px)}
+.knit-grip{position:absolute;top:0;left:0;width:100%;height:29px;display:grid;place-items:center;cursor:ns-resize;touch-action:none}
+.knit-grip::before{content:'';width:56px;height:5px;background:#fff9;border-radius:4px}
+.knit-grip:hover::before{background:white}
+.knit-step{gap:8px;justify-content:center}
+.knit-step button{display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:9px;padding:0 14px;height:48px;min-width:110px;color:inherit;font-size:16px;background:#ffffff20;font-weight:600}
+.knit-step .knit-current{background:transparent;min-width:200px;white-space:nowrap;font-size:25px;font-variant-numeric:tabular-nums}
+.knit-current strong>span{color:#a1ead8}
+.knit-current small{color:#d9e3e5;font-size:19px;font-weight:500}
+.knit-step button:enabled:hover{background:#ffffff36}
+.knit-dock[data-collapsed=true]{padding:4px;border-radius:12px}
+.knit-dock[data-collapsed=true] .knit-step button{min-width:0;height:42px;padding:0 10px}
+.knit-dock[data-collapsed=true] .knit-current{font-size:20px}
+.knit-options{padding:16px 22px;display:grid;gap:16px}
+.knit-options h3{font-size:16px;margin:0 0 9px}
+.knit-options p{margin:8px 0 0;font-size:14px;color:var(--muted);line-height:1.4}
+.knit-choices,.knit-pens,.knit-fine{display:flex;gap:8px;align-items:center}
+.knit-options section button{background:white;border:1px solid #cbd1d6;color:#243035;font-size:15px;font-weight:600;border-radius:8px;min-height:42px;flex:1}
+.knit-choices button[aria-pressed=true]{background:#e4f4ef;border-color:#20776b;color:#125e55}
+.knit-choices button:not([aria-pressed]){flex:1.7;color:var(--accent)}
+.knit-options .knit-pens button{font-size:22px;border-radius:50%;flex:none;width:42px}
+.knit-pens button[aria-pressed=true]{outline:2px solid #17232b;outline-offset:1px}
+.knit-fine{margin-top:8px;font-size:15px}
+.knit-fine span{flex:1}
+.knit-options .knit-fine button{flex:none;width:46px;font-size:19px}
 @media(max-width:700px){
-  .knit-library,.knit-controls{padding:16px}
-  .knit-step{width:100%;gap:6px;justify-content:space-between}
-  .knit-step strong{min-width:0;font-size:20px}
+  .knit-library{padding:16px}
+  .knit-controls{padding:6px;gap:6px;flex-wrap:wrap;justify-content:space-between}
+  .knit-controls .secondary-button{padding:0 8px;gap:5px}
+  .knit-title{display:none}
+  .knit-step{gap:2px}
+  .knit-step button{font-size:14px;min-width:0;padding:0 8px;gap:3px}
+  .knit-step .knit-current{min-width:0;font-size:20px}
+  .knit-current small{font-size:16px}
+  .knit-pens{flex-wrap:wrap}
   .knit-recent{flex-wrap:wrap;padding:16px}
   .knit-recent .knit-thumb{display:none}
+}
+@media(max-width:440px){
+  .knit-step button:not(.knit-current),.knit-controls .knit-back{font-size:0;min-width:42px;gap:0}
+  .knit-dock{padding-inline:6px}
+  .knit-options{padding:14px}
+  .knit-options .knit-pens button{width:36px;min-height:36px}
 }

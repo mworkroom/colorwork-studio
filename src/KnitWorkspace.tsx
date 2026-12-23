@@ -8,11 +8,10 @@ import { KnitViewer } from './KnitViewer';
 export function KnitWorkspace() {
   const api = useContext(KnitContext);
   return <div className="knit">
-    <StudioHeader knit />
-    {api ? <Library api={api}/> : <main className="knit-empty">
+    {api ? <Library api={api}/> : <><StudioHeader knit /><main className="knit-empty">
       <h1>Knit needs a connection</h1><p>Reconnect and reload to see saved charts.</p>
       <button className="primary-button" onClick={() => location.reload()}>Reload</button>
-    </main>}
+    </main></>}
   </div>;
 }
 
@@ -62,7 +61,7 @@ function Library({api}:{api:KnitApi}) {
   }
   if (opened) return <KnitViewer {...opened} api={api} close={() => setOpened(undefined)}/>;
   const recent = items?.filter(c => c.position).sort((a,b) => b.position!.openedAt-a.position!.openedAt)[0];
-  return <main className="knit-library">
+  return <><StudioHeader knit /><main className="knit-library">
     <div className="knit-heading">
       <h1>Knit charts</h1>
       <button className="secondary-button" disabled={busy} onClick={refresh}>
@@ -104,5 +103,5 @@ function Library({api}:{api:KnitApi}) {
         </article>;
       })}
     </div>
-  </main>;
+  </main></>;
 }

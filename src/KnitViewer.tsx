@@ -1,12 +1,30 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { Glyph } from './glyphs';
-import { colorAt, currentRow, directions, NO_STITCH, type Face, type KnitChart, type KnitItem } from './knit';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Dialog } from './MotifImport';
+import { KnitGrid } from './KnitGrid';
+import { clamp, highlighters, markerDefaults, maxZoom, snapMarker, viewOptions, type ViewOptions } from './knitView';
+import { currentRow, directions, includesRow, type Face, type KnitChart, type KnitItem } from './knit';
 import { KnitConflict, type KnitApi } from './knitApi';
 
 type Props = {api:KnitApi; item:KnitItem; chart:KnitChart; close:()=>void};
 
 export function KnitViewer({api,item,chart,close}:Props) {
   const {meta} = chart;
+  const key = 'colorwork-studio:knit-view:v1:'+item.id;
+  const [view,setView] = useState(() => {
+    try { return viewOptions(JSON.parse(localStorage.getItem(key) ?? 'null'),meta.width); }
+    catch { return viewOptions(null,meta.width); }
+  });
+  const change = useCallback((patch:Partial<ViewOptions>) => setView(v => ({...v,...patch})),[]);
+  useEffect(() => {
+    try { localStorage.setItem(key,JSON.stringify(view)); } catch { /* Still usable for this session. */ }
+  },[key,view]);
+  const [settings,setSettings] = useState(false);
+  const [recenter,setRecenter] = useState(0);
+  const [scale,setScale] = useState({cell:24,min:8});
+  const [size,setSize] = useState({height:0,dock:0});
+  const stage = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
+  const drag = useRef({y:0,lift:0});
   const [face,setFace] = useState<Face>('Combined');
   const [row,setRow] = useState(currentRow(item));
   const [status,setStatus] = useState<'saved'|'saving'|'failed'|'conflict'>('saved');
@@ -17,8 +35,10 @@ export function KnitViewer({api,item,chart,close}:Props) {
   const fromRight = meta.direction === 'round' || (meta.direction === 'right') === (offset%2 === 0);
 
   // Keep taps responsive and send only the latest requested row after each write.
-  async function move(next:number) {
-    if (status === 'conflict') return;
+  const blocked = status === 'conflict';
+  const move = useCallback(async (next:number) => {
+    if (blocked || !includesRow(meta,next)) return;
+    if (latest.current === next) setRecenter(n => n+1);
     latest.current = next;
     setRow(next);
     if (writing.current) return;
@@ -32,92 +52,131 @@ export function KnitViewer({api,item,chart,close}:Props) {
     } catch (e) {
       setStatus(e instanceof KnitConflict ? 'conflict' : 'failed');
     } finally { writing.current = false; }
-  }
-  return <main className="knit-view">
-    <div className="knit-controls">
-      <button className="secondary-button" disabled={status === 'saving'} onClick={close}>‹ All charts</button>
-      <div className="knit-title"><h1>{meta.name}</h1>{directions[meta.direction]} · {meta.width} stitches</div>
-      {chart.yarns && <select aria-label="Knitting side" value={face} onChange={e => setFace(e.target.value as Face)}>
-        <option>Combined</option><option>Side A</option><option>Side B</option>
-      </select>}
-      <div className="knit-step">
-        <button className="secondary-button" onClick={() => move(row-meta.step)} disabled={!offset || status === 'conflict'}>Previous</button>
-        <strong aria-live="polite">{fromRight ? '←' : '→'} Row {row}
-          <small>{status === 'saving' ? 'Saving row…' : (offset+1)+' of '+meta.height+' rows'}</small>
-        </strong>
-        <button className="primary-button" onClick={() => move(row+meta.step)} disabled={offset === meta.height-1 || status === 'conflict'}>Next</button>
-      </div>
-    </div>
-    {status === 'failed' && <p role="alert">Row not saved. <button className="secondary-button" onClick={() => move(row)}>Retry</button></p>}
-    {status === 'conflict' && <p role="alert">Row not saved. The chart or position changed on another device. Reopen the chart to continue.</p>}
-    <Grid chart={chart} face={face} active={meta.height-1-offset} choose={move}/>
-  </main>;
-}
+  },[api,item.revision,meta,blocked]);
 
-// A full-length scarf can have a million cells. Only draw rows in or near the viewport.
-function Grid({chart,face,active,choose}:{chart:KnitChart;face:Face;active:number;choose:(row:number)=>void}) {
-  const {meta:{height,width,first,step},repeat} = chart;
-  const ref = useRef<HTMLDivElement>(null);
-  const [top,setTop] = useState(0);
-  const [size,setSize] = useState({w:0,h:0});
-  const label = (y:number) => first+(height-1-y)*step;
-  const margin = Math.max(48,Math.max(String(first).length,String(label(0)).length)*10+12);
-  const cell = Math.max(18,Math.min(44,Math.floor((size.w-24-2*margin)/width)));
-  const span = width*cell+margin*2;
-  const start = Math.max(0,Math.floor(top/cell)-3);
-  const end = Math.min(height,Math.ceil((top+size.h)/cell)+2);
-  const stride = Math.ceil((Math.max(...chart.columns.map(n => String(n).length))*8.5+3)/cell);
+  useEffect(() => {
+    if (settings) return;
+    function remote(e:KeyboardEvent) {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented ||
+          (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      if (!e.repeat) void move(latest.current+(e.key === 'ArrowRight' ? meta.step : -meta.step));
+    }
+    window.addEventListener('keydown',remote);
+    return () => window.removeEventListener('keydown',remote);
+  },[settings,meta.step,move]);
 
   useLayoutEffect(() => {
-    const el = ref.current!;
-    const measure = () => setSize({w:el.clientWidth,h:el.clientHeight});
-    measure();
+    const measure = () => setSize({height:stage.current!.clientHeight,dock:dock.current!.offsetHeight});
     const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    el.scrollLeft = el.scrollWidth;
+    observer.observe(stage.current!);
+    observer.observe(dock.current!);
+    measure();
     return () => observer.disconnect();
   },[]);
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    const y = (active+1)*cell;
-    if (y < el.scrollTop+cell || y+2*cell > el.scrollTop+el.clientHeight)
-      el.scrollTop = y - (el.clientHeight-cell)/2;
-    setTop(el.scrollTop);
-  },[active,cell,size.h]);
-
-  const axis = <svg width={span} height={cell} className="knit-axis">
-    {chart.columns.map((n,x) => (width-1-x)%stride === 0 &&
-      <text key={x} x={margin+(x+.5)*cell} y={cell/2}>{n}</text>)}
-  </svg>;
-  return <div ref={ref} className="knit-scroll" onScroll={e => setTop(e.currentTarget.scrollTop)}>
-    <div style={{width:span,margin:'auto'}}>
-      {axis}
-      <div style={{height:height*cell,position:'relative'}}>
-        <svg width={span} height={Math.max(0,end-start)*cell} style={{position:'absolute',top:start*cell}}>
-          {chart.grid.slice(start,end).map((line,i) => {
-            const y = start+i;
-            return <g key={y} transform={'translate(0,'+i*cell+')'} onClick={() => choose(label(y))}>
-              <rect width={span} height={cell} fill={active === y ? '#ffdf69' : '#fff'}/>
-              <text x={margin/2} y={cell/2}>{label(y)}</text>
-              <text x={span-margin/2} y={cell/2}>{label(y)}</text>
-              {line.map((index,x) => {
-                const left = margin+x*cell;
-                const kind = chart.symbols[y*width+x];
-                return <g key={x}>
-                  <rect x={left} width={cell} height={cell} fill={colorAt(chart,y,x,face) ?? '#eef1f3'} stroke="#828c9577"/>
-                  {index === NO_STITCH && <text x={left+cell/2} y={cell/2}>×</text>}
-                  {kind && <Glyph kind={kind} x={left} size={cell}/>}
-                </g>;
-              })}
-              {active === y && <rect x={margin} width={width*cell} y={1} height={cell-2} fill="#ffdf6940" stroke="#e7ac00" strokeWidth={2}/>}
-            </g>;
-          })}
-          {repeat && <rect x={margin+repeat.left*cell} y={(repeat.top-start)*cell}
-            width={(repeat.right-repeat.left+1)*cell} height={(repeat.bottom-repeat.top+1)*cell}
-            pointerEvents="none" fill="none" stroke="#e43d58" strokeWidth={3}/>}
-        </svg>
+  // Leave the column numbers visible above the guide even on the first row.
+  const baseCover = size.dock+14+36;
+  const lift = view.collapsed ? 0 : clamp(Math.round(view.lift*size.height),0,Math.max(0,size.height-baseCover-scale.cell-36));
+  const zoom = (factor:number) => change({zoom:clamp(factor>1 ? Math.ceil(scale.cell*factor) : Math.floor(scale.cell*factor),scale.min,maxZoom)});
+  const moveDock = (delta:number) => change({lift:clamp(view.lift+delta/size.height,0,.48)});
+  return <main className="knit-view">
+    <div className="knit-controls">
+      <button className="secondary-button knit-back" disabled={status === 'saving'} onClick={close} aria-label="All charts">
+        <span aria-hidden="true">‹</span> All charts
+      </button>
+      <div className="knit-title"><h1 title={meta.name}>{meta.name}</h1>
+        <span>{status === 'saving' ? 'Saving row…' : directions[meta.direction]+' · '+meta.width+' stitches'}</span>
       </div>
-      {axis}
+      {chart.yarns && <select aria-label="Knitting side" value={face}
+        onChange={e => { setFace(e.target.value as Face); e.currentTarget.blur(); }}>
+        <option>Combined</option><option>Side A</option><option>Side B</option>
+      </select>}
+      <div className="knit-zoom">
+        <button aria-label="Zoom out" disabled={scale.cell <= scale.min} onClick={() => zoom(.8)}>−</button>
+        <button aria-label="Fit width" title="Fit width" onClick={() => change({zoom:'fit'})}>Fit</button>
+        <button aria-label="Zoom in" disabled={scale.cell >= maxZoom} onClick={() => zoom(1.25)}>+</button>
+      </div>
+      <button className="secondary-button knit-settings" onClick={() => setSettings(true)} aria-haspopup="dialog">
+        <i style={{background:highlighters[view.pen]}}/> View
+      </button>
     </div>
-  </div>;
+    {status === 'failed' && <p role="alert">Row not saved. <button className="secondary-button" onClick={() => move(row)}>Retry</button></p>}
+    {blocked && <p role="alert">Row not saved. The chart or position changed on another device. Reopen the chart to continue.</p>}
+    <div className="knit-stage" ref={stage}>
+      <KnitGrid chart={chart} face={face} active={meta.height-1-offset} choose={move} view={view}
+        change={change} covered={lift+baseCover} recenter={recenter} reportScale={setScale}/>
+      <div className="knit-dock" ref={dock} style={{bottom:lift+14}} data-collapsed={view.collapsed}>
+        {!view.collapsed && <div className="knit-grip" role="slider" tabIndex={0} aria-label="Guide height"
+          aria-orientation="vertical" aria-valuemin={0} aria-valuemax={48} aria-valuenow={Math.round(view.lift*100)}
+          onPointerDown={e => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag.current = {y:e.clientY,lift:lift/size.height};
+          }}
+          onPointerMove={e => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId))
+              change({lift:clamp(drag.current.lift+(drag.current.y-e.clientY)/size.height,0,.48)});
+          }}
+          onKeyDown={e => {
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+              e.preventDefault();
+              moveDock(e.key === 'ArrowUp' ? 20 : -20);
+            }
+          }}/>}
+        <div className="knit-step">
+          <button aria-label="Previous" onClick={() => move(row-meta.step)} disabled={!offset || blocked}>
+            <span aria-hidden="true">‹</span> Previous
+          </button>
+          <button className="knit-current" title="Show current row" onClick={() => setRecenter(n => n+1)}>
+            <strong aria-live="polite"><span>{fromRight ? '←' : '→'}</span> Row {row}
+              {meta.first === 1 && meta.step === 1 ? <small> / {meta.height}</small> : <small> ({offset+1} of {meta.height})</small>}
+            </strong>
+          </button>
+          <button aria-label="Next" onClick={() => move(row+meta.step)} disabled={offset === meta.height-1 || blocked}>
+            Next <span aria-hidden="true">›</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    {settings && <Dialog title="Chart view" close={() => setSettings(false)}>
+      <div className="knit-options">
+        <section><h3>Row movement</h3>
+          <div className="knit-choices">
+            <button aria-pressed={!view.fixed} onClick={() => change({fixed:false})}>Move highlight</button>
+            <button aria-pressed={view.fixed} onClick={() => change({fixed:true})}>Move chart</button>
+          </div>
+          <p>{view.fixed ? 'Keep the highlight in place and scroll the chart each row.' : 'Scroll only when the row would move out of view.'}</p>
+        </section>
+        <section><h3>Highlighter</h3>
+          <div className="knit-pens">{Object.entries(highlighters).map(([pen,color]) =>
+            <button key={pen} style={{background:color}} aria-label={pen} title={pen} aria-pressed={view.pen === pen}
+              onClick={() => change({pen:pen as ViewOptions['pen']})}>{view.pen === pen && '✓'}</button>)}</div>
+        </section>
+        <section><h3>Vertical markers</h3>
+          <div className="knit-choices">
+            {[0,1,2].map(n => <button key={n} aria-pressed={view.markers.length === n}
+              onClick={() => change({markers:markerDefaults(meta.width,null,n)})}>{n}</button>)}
+            {chart.repeat && <button onClick={() => change({markers:markerDefaults(meta.width,chart.repeat,2)})}>Use repeat</button>}
+          </div>
+          {view.markers.map((edge,i) => <div className="knit-fine" key={i}>
+            <span>Marker {i+1} · {edge} from left</span>
+            {[-1,1].map(delta => {
+              const markers = snapMarker(view.markers,i,edge+delta,meta.width);
+              return <button key={delta} disabled={markers[i] === edge} aria-label={'Move marker '+(i+1)+(delta<0?' left':' right')}
+                onClick={() => change({markers})}>{delta<0?'←':'→'}</button>;
+            })}
+          </div>)}
+          <p>Drag a line to a stitch boundary.</p>
+        </section>
+        <section><h3>Row guide</h3>
+          <div className="knit-choices">
+            <button aria-pressed={!view.collapsed} onClick={() => change({collapsed:false})}>Floating</button>
+            <button aria-pressed={view.collapsed} onClick={() => change({collapsed:true})}>Compact</button>
+            <button onClick={() => change({lift:0,collapsed:false})}>Reset height</button>
+          </div>
+          <p>Drag the top of the floating guide up or down. Tap the row number to find your place.</p>
+        </section>
+        <button className="primary-button" onClick={() => setSettings(false)}>Done</button>
+      </div>
+    </Dialog>}
+  </main>;
 }
