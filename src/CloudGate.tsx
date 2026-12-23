@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { knitApi } from './knitApi';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { KnitApi } from './knitApi';
 import { KnitContext } from './SendToKnit';
 import { BackupDialog, recordDownload } from './BackupDialog';
 import { Brand, CloudStatus } from './StudioHeader';
@@ -53,9 +53,8 @@ function Status({state,local,retry,backups}: {state:Report;local:boolean;retry:(
   </>;
 }
 
-export function CloudGate({owner,children}:{owner:string;children:ReactNode}) {
+export function CloudGate({owner,knit,children}:{owner:string;knit:KnitApi;children:ReactNode}) {
   const [stage,setStage] = useState<Stage>('checking');
-  const knit = useMemo(() => knitApi(owner),[owner]);
   const [report,setReport] = useState(initial);
   const [counts,setCounts] = useState<number[]>([]);
   const [archive,setArchive] = useState<Blob>();

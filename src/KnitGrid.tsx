@@ -7,7 +7,7 @@ import { clamp, followRow, highlighters, maxZoom, rowLayout, snapMarker, type Vi
 type GridProps = {
   chart:KnitChart; face:Face; active:number; choose:(row:number)=>void;
   view:ViewOptions; change:(patch:Partial<ViewOptions>)=>void; covered:number;
-  recenter:number; reportScale:(scale:{cell:number;min:number})=>void;
+  recenter:number; scrollKey:string; reportScale:(scale:{cell:number;min:number})=>void;
 };
 
 // Keep the stitch drawing stable while the highlight, markers or viewport move.
@@ -28,7 +28,7 @@ const Stitches = memo(function Stitches({chart,y,cell,face}:{chart:KnitChart;y:n
   </>;
 });
 
-export function KnitGrid({chart,face,active,choose,view,change,covered,recenter,reportScale}:GridProps) {
+export function KnitGrid({chart,face,active,choose,view,change,covered,recenter,reportScale,scrollKey}:GridProps) {
   const {meta:{height,width,first,step},repeat} = chart;
   const ref = useRef<HTMLDivElement>(null);
   const [top,setTop] = useState(0);
@@ -52,6 +52,7 @@ export function KnitGrid({chart,face,active,choose,view,change,covered,recenter,
   const last = useRef<{cell:number;w:number;left:number} | null>(null);
   const pinch = useRef<{distance:number;cell:number} | null>(null);
   const ignoreTap = useRef(0);
+  const restored = useRef(false);
 
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -77,9 +78,45 @@ export function KnitGrid({chart,face,active,choose,view,change,covered,recenter,
   const {anchor,safe,top:pad,bottom} = layout;
   useLayoutEffect(() => {
     const el = ref.current!;
+    if (!size.h || !size.w) return;
+    if (!restored.current) {
+      restored.current = true;
+      try {
+        const saved = JSON.parse(localStorage.getItem(scrollKey) ?? 'null');
+        if (saved && Number.isFinite(saved.left)) el.scrollLeft = saved.left;
+        if (!view.fixed && saved?.active === active && Number.isFinite(saved.y)) {
+          el.scrollTop = pad+active*cell-clamp(saved.y,0,safe-cell);
+        }
+      } catch { /* Default to the active row. */ }
+    }
     el.scrollTop = followRow({anchor,safe,top:pad,bottom},active,cell,el.scrollTop,view.fixed);
     setTop(el.scrollTop);
-  },[active,cell,anchor,safe,pad,bottom,view.fixed,recenter]);
+  },[active,cell,anchor,safe,pad,bottom,view.fixed,recenter,size.h,size.w,scrollKey]);
+
+  useLayoutEffect(() => {
+    if (!size.h) return;
+    const el = ref.current!;
+    let timer:number | undefined;
+    function saveScroll() {
+      window.clearTimeout(timer);
+      try {
+        localStorage.setItem(scrollKey,JSON.stringify({active,left:el.scrollLeft,y:pad+active*cell-el.scrollTop}));
+      } catch { /* Scrolling still works without device preferences. */ }
+    }
+    function schedule() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(saveScroll,150);
+    }
+    el.addEventListener('scroll',schedule);
+    window.addEventListener('pagehide',saveScroll);
+    document.addEventListener('visibilitychange',saveScroll);
+    return () => {
+      saveScroll();
+      el.removeEventListener('scroll',schedule);
+      window.removeEventListener('pagehide',saveScroll);
+      document.removeEventListener('visibilitychange',saveScroll);
+    };
+  },[scrollKey,active,cell,pad,size.h]);
 
   useLayoutEffect(() => {
     const el = ref.current!;

@@ -1,9 +1,7 @@
 import { supabase } from './auth';
 import { readKnit, validMeta, type KnitChart, type KnitItem, type Position } from './knit';
-
-export class KnitConflict extends Error {
-  constructor() { super('This chart changed on another device. Reopen it before trying again.'); }
-}
+import { KnitConflict, knitShelf } from './knitShelf';
+export { KnitConflict };
 
 // Knit copies have an explicit lifecycle, separate from the editor auto-save loop.
 // Selecting just the metadata avoids downloading all the full-size grids on iPad.
@@ -58,23 +56,27 @@ export function knitApi(owner:string) {
     if ((data?.revision ?? 0) !== revision) throw new KnitConflict();
   }
   async function send(chart:KnitChart,id:string,previous?:KnitItem) {
+    if (shelf.snapshot().cached.get(id)?.pending) throw new KnitConflict();
     if (previous && (previous.id !== id || previous.meta.sourceKey !== chart.meta.sourceKey)) throw new KnitConflict();
     if (previous) await checkRevision('position',id,previous.positionRevision);
     await write('knit',id,previous?.revision ?? 0,readKnit(chart));
   }
   async function move(item:KnitItem,position:Position) {
-    if (item.position) await checkRevision('knit',item.id,item.revision);
+    await checkRevision('knit',item.id,item.revision);
     const positionRevision = await write('position',item.id,item.positionRevision,position);
     return {...item,position,positionRevision};
   }
   async function remove(item:KnitItem) {
+    if (shelf.snapshot().cached.get(item.id)?.pending) throw new KnitConflict();
     const {data,error} = await table().delete().eq('owner_id',owner).eq('kind','knit')
       .eq('id',item.id).eq('revision',item.revision).select('id').abortSignal(timeout()).maybeSingle();
     if (error) throw error;
     if (!data) throw new KnitConflict();
+    await shelf.forget(item.id);
     const result = await table().delete().eq('owner_id',owner).eq('kind','position').eq('id',item.id).abortSignal(timeout());
     return !result.error;
   }
-  return {library,open,send,move,remove};
+  const shelf = knitShelf(owner,{library,open,move});
+  return {library,send,remove,shelf};
 }
 export type KnitApi = ReturnType<typeof knitApi>;

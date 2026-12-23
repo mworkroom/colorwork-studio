@@ -3,11 +3,30 @@ import { createClient } from '@supabase/supabase-js';
 const url = import.meta.env.VITE_SUPABASE_URL?.trim();
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
 const returnKey = 'colorwork-studio:workspace-after-login';
+const sessionKey = 'colorwork-studio:auth:v1';
+const knitOwner = 'colorwork-studio:knit-owner:v1';
+
+// A previous online grant only unlocks this account's local Knit copies.
+// An expired access token can still belong to a signed-in, offline device.
+export function offlineOwner():string | undefined {
+  try {
+    const session = JSON.parse(localStorage.getItem(sessionKey) ?? 'null');
+    const id = localStorage.getItem(knitOwner);
+    if (id && session?.user?.id === id && session.refresh_token && session.access_token) return id;
+  } catch { /* No readable session. */ }
+}
+
+export function rememberAccess(id?:string) {
+  try {
+    if (id) localStorage.setItem(knitOwner,id);
+    else localStorage.removeItem(knitOwner);
+  } catch { /* Online access still works without durable storage. */ }
+}
 
 // Other Pages apps use the same origin and Supabase project. Never share their session.
 export const supabase = url && key?.startsWith('sb_publishable_') ? createClient(url, key, {
   auth: {
-    storageKey: 'colorwork-studio:auth:v1',
+    storageKey: sessionKey,
     flowType: 'pkce',
     detectSessionInUrl: true,
     autoRefreshToken: true,

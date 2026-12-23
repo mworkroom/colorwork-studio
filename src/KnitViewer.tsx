@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Dialog } from './MotifImport';
 import { KnitGrid } from './KnitGrid';
 import { KnitSequenceGuide } from './KnitSequenceGuide';
 import { readsFromRight, sequence } from './knitSequence';
 import { clamp, highlighters, markerDefaults, maxZoom, snapMarker, viewOptions, type ViewOptions } from './knitView';
-import { currentRow, directions, includesRow, knitCount, type Face, type KnitChart, type KnitItem } from './knit';
-import { KnitConflict, type KnitApi } from './knitApi';
+import { directions, includesRow, knitCount, type Face, type KnitChart } from './knit';
+import { deviceRow, type DeviceItem } from './knitOffline';
+import { KnitConflict, type KnitShelf } from './knitShelf';
 
-type Props = {api:KnitApi; item:KnitItem; chart:KnitChart; close:()=>void};
+type Props = {shelf:KnitShelf; item:DeviceItem; chart:KnitChart; close:()=>void};
 
-export function KnitViewer({api,item,chart,close}:Props) {
+export function KnitViewer({shelf,item,chart,close}:Props) {
+  const sync = useSyncExternalStore(shelf.subscribe,shelf.snapshot);
+  const local = sync.cached.get(item.id);
   const {meta} = chart;
   const key = 'colorwork-studio:knit-view:v1:'+item.id;
   const [view,setView] = useState(() => {
@@ -28,7 +31,7 @@ export function KnitViewer({api,item,chart,close}:Props) {
   const dock = useRef<HTMLDivElement>(null);
   const drag = useRef({y:0,lift:0});
   const [face,setFace] = useState<Face>('Combined');
-  const [row,setRow] = useState(currentRow(item));
+  const [row,setRow] = useState(deviceRow(item));
   const [status,setStatus] = useState<'saved'|'saving'|'failed'|'conflict'>('saved');
   const saved = useRef(item);
   const latest = useRef(row);
@@ -38,8 +41,8 @@ export function KnitViewer({api,item,chart,close}:Props) {
   const guide = useMemo(() => view.collapsed || face !== 'Combined' ? null : sequence(chart,offset),
     [chart,offset,view.collapsed,face]);
 
-  // Keep taps responsive and send only the latest requested row after each write.
-  const blocked = status === 'conflict';
+  const blocked = status === 'conflict' || sync.conflicts.has(item.id) ||
+    !local || local.revision !== item.revision || (status === 'saved' && local.ticket !== saved.current.ticket);
   const move = useCallback(async (next:number) => {
     if (blocked || !includesRow(meta,next)) return;
     if (latest.current === next) setRecenter(n => n+1);
@@ -49,14 +52,14 @@ export function KnitViewer({api,item,chart,close}:Props) {
     writing.current = true;
     setStatus('saving');
     try {
-      while (latest.current !== currentRow(saved.current)) {
-        saved.current = await api.move(saved.current,{row:latest.current,openedAt:Date.now(),chartRevision:item.revision});
+      while (latest.current !== deviceRow(saved.current)) {
+        saved.current = await shelf.move(saved.current,latest.current);
       }
       setStatus('saved');
     } catch (e) {
       setStatus(e instanceof KnitConflict ? 'conflict' : 'failed');
     } finally { writing.current = false; }
-  },[api,item.revision,meta,blocked]);
+  },[shelf,meta,blocked]);
 
   useEffect(() => {
     if (settings) return;
@@ -89,8 +92,13 @@ export function KnitViewer({api,item,chart,close}:Props) {
         <span aria-hidden="true">‹</span> All charts
       </button>
       <div className="knit-title"><h1 title={meta.name}>{meta.name}</h1>
-        <span>{status === 'saving' ? 'Saving row…' : directions[meta.direction]+' · '+knitCount(meta.width,meta.double)}</span>
+        <span>{directions[meta.direction]} · {knitCount(meta.width,meta.double)}</span>
       </div>
+      <span className="knit-connection" role="status" data-warn={!sync.online || sync.failed || !sync.shell}>
+        {status === 'saving' ? 'Saving…' : status === 'failed' ? 'Not saved' : blocked ? 'Check row' :
+          !sync.online ? 'Offline · Saved locally' : local?.pending ? sync.failed ? 'Sync pending' : 'Syncing…' :
+          sync.shell ? 'Available offline' : 'Online only'}
+      </span>
       {chart.yarns && <select aria-label="Knitting side" value={face}
         onChange={e => { setFace(e.target.value as Face); e.currentTarget.blur(); }}>
         <option>Combined</option><option>Side A</option><option>Side B</option>
@@ -104,10 +112,13 @@ export function KnitViewer({api,item,chart,close}:Props) {
         <i style={{background:highlighters[view.pen]}}/> View
       </button>
     </div>
-    {status === 'failed' && <p role="alert">Row not saved. <button className="secondary-button" onClick={() => move(row)}>Retry</button></p>}
-    {blocked && <p role="alert">Row not saved. The chart or position changed on another device. Reopen the chart to continue.</p>}
+    {status === 'failed' && <p role="alert">Row not saved on this device. <button className="secondary-button" onClick={() => move(row)}>Retry</button></p>}
+    {sync.failed && local?.pending && !blocked && sync.online && <p role="alert">Row saved locally. Sync will retry.
+      <button className="secondary-button" onClick={shelf.refresh}>Retry</button></p>}
+    {blocked && <p role="alert">The chart or saved row changed. Go to All charts to review it.</p>}
     <div className="knit-stage" ref={stage}>
       <KnitGrid chart={chart} face={face} active={meta.height-1-offset} choose={move} view={view}
+        scrollKey={key+':scroll:'+item.revision}
         change={change} covered={lift+baseCover} recenter={recenter} reportScale={setScale}/>
       <div className="knit-dock" ref={dock} style={{bottom:lift+14}} data-collapsed={view.collapsed} data-guide={!!guide}>
         {!view.collapsed && <div className="knit-grip" role="slider" tabIndex={0} aria-label="Guide height"

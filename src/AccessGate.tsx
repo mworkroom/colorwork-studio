@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { hasAccess, restoreWorkspace, signIn, signOut, supabase } from './auth';
+import { hasAccess, offlineOwner, rememberAccess, restoreWorkspace, signIn, signOut, supabase } from './auth';
 import { Brand } from './StudioHeader';
 import './access.css';
 
-type Access = 'checking' | 'signed-out' | 'denied' | 'unavailable' | 'allowed';
+type Access = 'checking' | 'signed-out' | 'denied' | 'unavailable' | 'allowed' | 'cached';
 
 function useAccess() {
   const [access, setAccess] = useState<Access>('checking');
@@ -11,7 +11,7 @@ function useAccess() {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!supabase) return;
-    let currentId: string | undefined;
+    let currentId = offlineOwner();
     let pending: AbortController | undefined;
     let timer: number | undefined;
     function cancel() {
@@ -19,39 +19,81 @@ function useAccess() {
       pending?.abort();
       pending = undefined;
     }
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    function fallback(id:string) {
+      if (offlineOwner() === id) {
+        setOwner(id);
+        setAccess('cached');
+      } else setAccess('unavailable');
+    }
+    function check(id:string) {
       cancel();
-      const id = session?.user.id;
-      if (!id) {
-        currentId = undefined;
-        setAccess('signed-out');
-        return;
-      }
       // Keep the mounted editors intact during a refresh for the same account.
       if (id !== currentId) setAccess('checking');
       currentId = id;
+      if (!navigator.onLine) return fallback(id);
       const request = new AbortController();
       pending = request;
       // Run outside the auth callback so the SDK can finish releasing its session lock.
       timer = window.setTimeout(async () => {
         const timeout = window.setTimeout(() => {
-          if (pending === request) setAccess('unavailable');
+          if (pending === request) fallback(id);
           request.abort();
         }, 15000);
         try {
           const allowed = await hasAccess(id, request.signal);
           if (request.signal.aborted) return;
+          rememberAccess(allowed ? id : undefined);
           if (allowed) { setOwner(id); restoreWorkspace(); }
           setAccess(allowed ? 'allowed' : 'denied');
         } catch {
-          if (!request.signal.aborted) setAccess('unavailable');
+          if (!request.signal.aborted) fallback(id);
         } finally {
           window.clearTimeout(timeout);
         }
       }, 0);
+    }
+    // The SDK may still be trying to refresh a token while the device is offline.
+    const cached = offlineOwner();
+    if (cached && !navigator.onLine) check(cached);
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      const id = session?.user.id;
+      if (id) return check(id);
+      cancel();
+      const saved = event === 'INITIAL_SESSION' && offlineOwner();
+      if (saved) {
+        currentId = saved;
+        fallback(saved);
+      } else {
+        rememberAccess();
+        currentId = undefined;
+        setAccess('signed-out');
+      }
     });
-    return () => { cancel(); data.subscription.unsubscribe(); };
+    function reconnect() {
+      if (currentId) check(currentId);
+    }
+    function disconnect() {
+      if (currentId && offlineOwner() === currentId) {
+        cancel();
+        fallback(currentId);
+      }
+    }
+    window.addEventListener('online',reconnect);
+    window.addEventListener('offline',disconnect);
+    return () => {
+      cancel();
+      data.subscription.unsubscribe();
+      window.removeEventListener('online',reconnect);
+      window.removeEventListener('offline',disconnect);
+    };
   }, [attempt]);
+  useEffect(() => {
+    if (access !== 'cached') return;
+    const timer = window.setInterval(() => {
+      if (navigator.onLine && !document.hidden) setAttempt(n => n+1);
+    },30000);
+    return () => window.clearInterval(timer);
+  },[access]);
   return { access, owner, retry: () => { setAccess('checking'); setAttempt(n => n + 1); } };
 }
 
@@ -85,11 +127,11 @@ function KnitBand() {
   </svg>;
 }
 
-export function AccessGate({ children }: { children: (owner: string) => ReactNode }) {
+export function AccessGate({ children }: { children: (owner: string, verified:boolean) => ReactNode }) {
   const { access, owner, retry } = useAccess();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  if (access === 'allowed') return children(owner);
+  if (access === 'allowed' || access === 'cached') return children(owner,access === 'allowed');
 
   async function run(action: () => Promise<void>) {
     setBusy(true);

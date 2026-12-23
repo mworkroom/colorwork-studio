@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { knitApi } from './knitApi';
+import { KnitContext } from './SendToKnit';
 import App from './App';
 import MotifEditor from './MotifEditor';
 import Composer from './Composer';
@@ -12,8 +14,14 @@ function workspace() {
   return location.hash === '#motifs' ? 'motifs' : location.hash === '#composer' ? 'composer' : 'recolor';
 }
 
-export default function Studio({owner}: {owner:string}) {
-  return <CloudGate owner={owner}><Editors /></CloudGate>;
+export default function Studio({owner,verified}: {owner:string;verified:boolean}) {
+  const knit = useMemo(()=>knitApi(owner),[owner]);
+  // A cold offline launch never mounts editors or runs their initial sync.
+  // Keep this viewer mounted across reconnection until the user opens Studio.
+  const [limited] = useState(!verified);
+  useEffect(()=>knit.shelf.connect(verified),[knit,verified]);
+  if (limited) return <KnitContext.Provider value={knit}><KnitWorkspace limited /></KnitContext.Provider>;
+  return <CloudGate owner={owner} knit={knit}><Editors /></CloudGate>;
 }
 
 function Editors() {
