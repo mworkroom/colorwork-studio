@@ -1,0 +1,52 @@
+import { colorAt, type KnitChart, type Direction } from './knit.ts';
+import type { SymbolKind } from './model.ts';
+
+export function readsFromRight(direction:Direction,offset:number) {
+  return direction === 'round' || (direction === 'right') === (offset%2 === 0);
+}
+
+// Pick the higher-contrast foreground for each actual yarn, including midtones.
+export function yarnInk(hex:string) {
+  const [r,g,b] = [1,3,5].map(i => {
+    const v = parseInt(hex.slice(i,i+2),16)/255;
+    return v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4;
+  });
+  const luminance = .2126*r+.7152*g+.0722*b;
+  return (luminance+.05)**2 > .0525 ? '#000000' : '#ffffff';
+}
+
+export type Run = {
+  color:string;
+  count:number;
+  symbol?:SymbolKind;
+};
+
+export function sequence(chart:KnitChart,offset:number) {
+  const {meta,repeat} = chart;
+  const y = meta.height-1-offset;
+  const fromRight = readsFromRight(meta.direction,offset);
+  const inBox = !!repeat && y >= repeat.top && y <= repeat.bottom;
+  const left = inBox ? repeat.left : 0;
+  const end = inBox ? repeat.right+1 : meta.width;
+  const runs:Run[] = [];
+  let stitches = 0;
+  // The two boundaries describe one set. Never join its last run to the next set.
+  for (let i=0;i<end-left;i++) {
+    const x = fromRight ? end-1-i : left+i;
+    // A Combined square is one K/P pair. On return rows only the order
+    // changes: keep the printed color, including the two same-yarn codes.
+    const hex = colorAt(chart,y,x,'Combined');
+    if (!hex) continue;
+    const color = hex.toUpperCase();
+    const symbol = chart.symbols[y*meta.width+x];
+    const last = runs.at(-1);
+    if (symbol) runs.push({color,symbol,count:1});
+    else if (last && !last.symbol && last.color === color) last.count++;
+    else runs.push({color,count:1});
+    // Each supported symbol produces one stitch, including SSK and K2tog.
+    stitches++;
+  }
+  return {inBox,runs,stitches,double:meta.double};
+}
+
+export type Sequence = ReturnType<typeof sequence>;

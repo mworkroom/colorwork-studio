@@ -5,11 +5,15 @@ export const highlighters = {
 };
 export type ViewOptions = {
   fixed:boolean; pen:keyof typeof highlighters; markers:number[];
-  lift:number; collapsed:boolean; zoom:number | 'auto' | 'fit';
+  lift:number; collapsed:boolean; zoom:number | 'auto' | 'fit'; repeats:number;
 };
 
 export const clamp = (n:number,low:number,high:number) => Math.min(high,Math.max(low,n));
 export const maxZoom = 80;
+
+export function validRepeats(value:unknown):value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value>0 && Number.isSafeInteger(value*512);
+}
 
 export function viewOptions(raw:unknown,width:number):ViewOptions {
   const v = raw as Partial<ViewOptions> | null;
@@ -18,6 +22,7 @@ export function viewOptions(raw:unknown,width:number):ViewOptions {
     Number.isInteger(n) && n >= 0 && n <= width && (!i || n > lines[i-1])) ? lines : [];
   return {
     fixed:v?.fixed === true, collapsed:v?.collapsed === true, markers,
+    repeats:validRepeats(v?.repeats) ? v.repeats : 1,
     pen:v?.pen && Object.hasOwn(highlighters,v.pen) ? v.pen : 'Lemon',
     lift:typeof v?.lift === 'number' && Number.isFinite(v.lift) ? clamp(v.lift,0,.48) : 0,
     zoom:v?.zoom === 'fit' ? 'fit' : typeof v?.zoom === 'number' && Number.isFinite(v.zoom) ? clamp(Math.round(v.zoom),1,maxZoom) : 'auto',

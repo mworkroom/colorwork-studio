@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { Glyph } from './glyphs';
 import { colorAt, NO_STITCH, type Face, type KnitChart } from './knit';
+import { readsFromRight } from './knitSequence';
 import { clamp, followRow, highlighters, maxZoom, rowLayout, snapMarker, type ViewOptions } from './knitView';
 
 type GridProps = {
@@ -43,7 +44,11 @@ export function KnitGrid({chart,face,active,choose,view,change,covered,recenter,
   const start = clamp(Math.floor((top-layout.top)/cell)-2,0,height);
   const end = clamp(Math.ceil((top+size.h-layout.top)/cell)+2,start,height);
   const stride = Math.ceil((Math.max(...chart.columns.map(n => String(n).length))*8.5+3)/cell);
-  const rowStride = Math.ceil(17/cell);
+  const combined = chart.meta.double && face === 'Combined';
+  // Alternate labels have twice as much room on each side. Thin each side
+  // independently when zoomed out so both directions remain visible.
+  const lanes = combined && chart.meta.direction !== 'round' ? 2 : 1;
+  const rowStride = Math.ceil(17/(cell*lanes));
   const last = useRef<{cell:number;w:number;left:number} | null>(null);
   const pinch = useRef<{distance:number;cell:number} | null>(null);
   const ignoreTap = useRef(0);
@@ -116,7 +121,10 @@ export function KnitGrid({chart,face,active,choose,view,change,covered,recenter,
           <rect width={span} height={(end-start)*cell} fill="white"/>
           {chart.grid.slice(start,end).map((_,i) => {
             const y = start+i;
-            const numbered = y === active || ((height-1-y)%rowStride === 0 && Math.abs(active-y)*cell>=16);
+            const offset = height-1-y;
+            const fromRight = readsFromRight(chart.meta.direction,offset);
+            const nearActive = (active-y)%lanes === 0 && Math.abs(active-y)*cell < 16;
+            const numbered = y === active || (!nearActive && Math.floor(offset/lanes)%rowStride === 0);
             return <g key={y} transform={'translate(0,'+i*cell+')'}
               onClick={() => { if (Date.now()>=ignoreTap.current) choose(label(y)); }}>
               <rect width={span} height={cell} fill="transparent"/>
@@ -125,10 +133,8 @@ export function KnitGrid({chart,face,active,choose,view,change,covered,recenter,
                 <rect width={span} height={cell} fillOpacity=".38"/>
                 <path d={'M0 0H'+span+'v1H0Z M0 '+(cell-1)+'H'+span+'v1H0Z'}/>
               </g>}
-              {numbered && <>
-                <text x={margin/2} y={cell/2}>{label(y)}</text>
-                <text x={span-margin/2} y={cell/2}>{label(y)}</text>
-              </>}
+              {numbered && (!combined || !fromRight) && <text x={margin/2} y={cell/2}>{label(y)}</text>}
+              {numbered && (!combined || fromRight) && <text x={span-margin/2} y={cell/2}>{label(y)}</text>}
             </g>;
           })}
         </svg>

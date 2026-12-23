@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Dialog } from './MotifImport';
-import { currentRow, directions, startRow, type Direction, type KnitChart, type KnitItem, type KnitMeta } from './knit';
+import { currentRow, directions, knitCount, startRow, type Direction, type KnitChart, type KnitItem, type KnitMeta } from './knit';
 import { KnitConflict, type KnitApi } from './knitApi';
 
 export const KnitContext = createContext<KnitApi | null>(null);
@@ -72,7 +72,7 @@ function SendDialog({chart,api,close}:{chart:KnitChart; api:KnitApi; close:()=>v
   return <Dialog title="Send to Knit" close={() => { if (!busy) close(); }}>
     <form className="knit-form" onSubmit={e => { e.preventDefault(); void send(); }}>
       <div className="knit-summary"><Thumbnail meta={meta}/><div>
-        <strong>{meta.width} stitches × {meta.height} rows</strong>
+        <strong>{knitCount(meta.width,meta.double)} × {meta.height} rows</strong>
         <p>Edits here won’t change a copy in Knit until it’s sent again.</p>
       </div></div>
       {!!copies?.length && <label>Destination

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StudioHeader } from './StudioHeader';
 import { SendToKnit } from './SendToKnit';
-import { fromComposer } from './knit';
+import { fromComposer, knitCount } from './knit';
 import { SavedRow } from './SavedRow';
 import { MotifPixels } from './MotifCanvas';
 import { FolderSection } from './MotifEditor';
@@ -248,7 +248,7 @@ export default function Composer({ active, library }: Props) {
       <label className="motif-check"><input type="checkbox" checked={!!design.doubleKnit}
         onChange={e => { setView('front'); commit({ ...design, doubleKnit: e.target.checked }); }} />Double knitting</label>
       <div className="sc-dimensions">
-        <strong>{design.width} sts × {design.height} rows · {cm}</strong>
+        <strong>{knitCount(design.width,!!design.doubleKnit,true)} × {design.height} rows · {cm}</strong>
         <span>{design.minCm}–{design.maxCm} cm · {delta === 0 ? 'Within target' : `${Math.abs(delta)} rows ${delta > 0 ? 'over' : 'short'}`}</span>
       </div>
       <div className="sc-group">

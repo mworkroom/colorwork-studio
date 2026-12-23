@@ -12,6 +12,11 @@ export const NO_STITCH = -1;
 export const TRANSPARENT = -2;
 export type Face = 'Combined' | 'Side A' | 'Side B';
 
+export function knitCount(n:number, double:boolean, short = false) {
+  const unit = double ? (n === 1 ? 'pair' : 'pairs') : short ? 'sts' : (n === 1 ? 'stitch' : 'stitches');
+  return n+' '+unit;
+}
+
 export type KnitMeta = {
   name:string; source:Source; sourceKey:string; sentAt:number; direction:Direction;
   width:number; height:number; first:number; step:number; preview:string[][];

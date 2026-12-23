@@ -4,11 +4,11 @@ import { isTenMark } from './chartGuides';
 type Props = {
   colNumbers: number[]; rowNumbers: number[]; unit: number; rowHeight?: number;
   left: number; top: number; fontSize: number; lanes: number; grid: boolean;
-  shownRows?: Set<number>; shownCols?: Set<number>;
+  shownRows?: Set<number>; shownCols?: Set<number>; alternateRows?: boolean;
 };
 
 export const ChartGuides = memo(function ChartGuides({
-  colNumbers, rowNumbers, unit, rowHeight = unit, left, top, fontSize, lanes, grid, shownRows, shownCols,
+  colNumbers, rowNumbers, unit, rowHeight = unit, left, top, fontSize, lanes, grid, shownRows, shownCols, alternateRows,
 }: Props) {
   const right = left + unit * colNumbers.length;
   const bottom = top + rowHeight * rowNumbers.length;
@@ -25,10 +25,11 @@ export const ChartGuides = memo(function ChartGuides({
     })}
     {rowNumbers.map((number, r) => {
       const y = top + r * rowHeight;
+      const visible = !shownRows || shownRows.has(r);
       return <g key={r} className={isTenMark(number) ? 'ten-mark' : undefined}>
         {grid && <line x1={left} x2={right} y1={y} y2={y} />}
-        {(!shownRows || shownRows.has(r)) && <text x={left - 9} y={y + rowHeight / 2} textAnchor="end">{number}</text>}
-        {(!shownRows || shownRows.has(r)) && <text x={right + 9} y={y + rowHeight / 2}>{number}</text>}
+        {visible && (!alternateRows || number % 2 === 0) && <text x={left - 9} y={y + rowHeight / 2} textAnchor="end">{number}</text>}
+        {visible && (!alternateRows || number % 2 === 1) && <text x={right + 9} y={y + rowHeight / 2}>{number}</text>}
       </g>;
     })}
     {grid && <path d={`M${right} ${top} V${bottom} H${left}`} fill="none" />}

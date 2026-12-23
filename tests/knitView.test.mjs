@@ -43,7 +43,7 @@ test('Marker edges enclose the inclusive repeat and snap without crossing or cha
 });
 
 test('Remember per-chart controls and discard invalid marker boundaries after a resize', () => {
-  const saved = {pen:'Mint',markers:[3,12],fixed:true,lift:.2,collapsed:false,zoom:'fit'};
+  const saved = {pen:'Mint',markers:[3,12],fixed:true,lift:.2,collapsed:false,zoom:'fit',repeats:12};
   assert.deepEqual(viewOptions(saved,20),saved);
   assert.deepEqual(viewOptions(saved,10).markers,[]);
   assert.deepEqual(viewOptions({pen:'bad',markers:[2,2],lift:NaN,zoom:Infinity},10),viewOptions(null,10));

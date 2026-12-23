@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from './MotifImport';
 import { KnitGrid } from './KnitGrid';
+import { KnitSequenceGuide } from './KnitSequenceGuide';
+import { readsFromRight, sequence } from './knitSequence';
 import { clamp, highlighters, markerDefaults, maxZoom, snapMarker, viewOptions, type ViewOptions } from './knitView';
-import { currentRow, directions, includesRow, type Face, type KnitChart, type KnitItem } from './knit';
+import { currentRow, directions, includesRow, knitCount, type Face, type KnitChart, type KnitItem } from './knit';
 import { KnitConflict, type KnitApi } from './knitApi';
 
 type Props = {api:KnitApi; item:KnitItem; chart:KnitChart; close:()=>void};
@@ -32,7 +34,9 @@ export function KnitViewer({api,item,chart,close}:Props) {
   const latest = useRef(row);
   const writing = useRef(false);
   const offset = (row-meta.first)/meta.step;
-  const fromRight = meta.direction === 'round' || (meta.direction === 'right') === (offset%2 === 0);
+  const fromRight = readsFromRight(meta.direction,offset);
+  const guide = useMemo(() => view.collapsed || face !== 'Combined' ? null : sequence(chart,offset),
+    [chart,offset,view.collapsed,face]);
 
   // Keep taps responsive and send only the latest requested row after each write.
   const blocked = status === 'conflict';
@@ -85,7 +89,7 @@ export function KnitViewer({api,item,chart,close}:Props) {
         <span aria-hidden="true">‹</span> All charts
       </button>
       <div className="knit-title"><h1 title={meta.name}>{meta.name}</h1>
-        <span>{status === 'saving' ? 'Saving row…' : directions[meta.direction]+' · '+meta.width+' stitches'}</span>
+        <span>{status === 'saving' ? 'Saving row…' : directions[meta.direction]+' · '+knitCount(meta.width,meta.double)}</span>
       </div>
       {chart.yarns && <select aria-label="Knitting side" value={face}
         onChange={e => { setFace(e.target.value as Face); e.currentTarget.blur(); }}>
@@ -105,7 +109,7 @@ export function KnitViewer({api,item,chart,close}:Props) {
     <div className="knit-stage" ref={stage}>
       <KnitGrid chart={chart} face={face} active={meta.height-1-offset} choose={move} view={view}
         change={change} covered={lift+baseCover} recenter={recenter} reportScale={setScale}/>
-      <div className="knit-dock" ref={dock} style={{bottom:lift+14}} data-collapsed={view.collapsed}>
+      <div className="knit-dock" ref={dock} style={{bottom:lift+14}} data-collapsed={view.collapsed} data-guide={!!guide}>
         {!view.collapsed && <div className="knit-grip" role="slider" tabIndex={0} aria-label="Guide height"
           aria-orientation="vertical" aria-valuemin={0} aria-valuemax={48} aria-valuenow={Math.round(view.lift*100)}
           onPointerDown={e => {
@@ -135,6 +139,8 @@ export function KnitViewer({api,item,chart,close}:Props) {
             Next <span aria-hidden="true">›</span>
           </button>
         </div>
+        {guide && <KnitSequenceGuide guide={guide} offset={offset} repeats={view.repeats}
+          setRepeats={repeats => change({repeats})}/>}
       </div>
     </div>
     {settings && <Dialog title="Chart view" close={() => setSettings(false)}>
@@ -165,7 +171,7 @@ export function KnitViewer({api,item,chart,close}:Props) {
                 onClick={() => change({markers})}>{delta<0?'←':'→'}</button>;
             })}
           </div>)}
-          <p>Drag a line to a stitch boundary.</p>
+          <p>Drag a line between columns. Markers do not change the color sequence.</p>
         </section>
         <section><h3>Row guide</h3>
           <div className="knit-choices">
@@ -173,7 +179,8 @@ export function KnitViewer({api,item,chart,close}:Props) {
             <button aria-pressed={view.collapsed} onClick={() => change({collapsed:true})}>Compact</button>
             <button onClick={() => change({lift:0,collapsed:false})}>Reset height</button>
           </div>
-          <p>Drag the top of the floating guide up or down. Tap the row number to find your place.</p>
+          <p>Drag the floating guide up or down. Tap the row number to find your place. Compact hides the color sequence.</p>
+          {meta.double && <p>Combined shows the knitting order. Each square counts as one pair.</p>}
         </section>
         <button className="primary-button" onClick={() => setSettings(false)}>Done</button>
       </div>

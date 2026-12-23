@@ -109,8 +109,18 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
   const spacing = Math.ceil((String(width).length * fontSize * .58 + 2) / unit);
   const lanes = spacing === 2 && top >= 40 ? 2 : 1;
   const shownCols = useMemo(() => spacing > lanes ? labelIndices(cols, spacing) : undefined, [cols, spacing, lanes]);
-  // At fit width, 12px digits fit an 11px row without skipping odd rows.
-  const shownRows = useMemo(() => rowHeight < fontSize * .9 ? labelIndices(rows, Math.ceil(fontSize / rowHeight)) : undefined, [rows, rowHeight, fontSize]);
+  const alternateRows = !!chart;
+  const shownRows = useMemo(() => {
+    if (!alternateRows) return rowHeight < fontSize * .9 ? labelIndices(rows, Math.ceil(fontSize / rowHeight)) : undefined;
+    const stride = Math.ceil(fontSize / (2 * rowHeight));
+    if (stride <= 1) return undefined;
+    const indices = new Set<number>();
+    for (let r = rows.length - 1; r >= 0; r -= 2 * stride) {
+      indices.add(r);
+      if (r > 0) indices.add(r - 1);
+    }
+    return indices;
+  }, [rows, rowHeight, fontSize, alternateRows]);
 
   function offset() {
     const el = viewport.current!;
@@ -254,6 +264,7 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
           </div>
           {guides && <svg className="motif-overlay" width="100%" height="100%" aria-hidden="true">
             <ChartGuides colNumbers={cols} rowNumbers={rows} unit={unit} rowHeight={rowHeight} left={left} top={top}
+              alternateRows={alternateRows}
               fontSize={fontSize} lanes={lanes} grid={Math.min(unit, rowHeight) >= 4} shownRows={shownRows} shownCols={shownCols} />
           </svg>}
         </div>

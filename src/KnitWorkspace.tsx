@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { StudioHeader } from './StudioHeader';
 import { KnitContext, Thumbnail } from './SendToKnit';
-import { currentRow, directions, sources, type KnitChart, type KnitItem } from './knit';
+import { currentRow, directions, knitCount, sources, type KnitChart, type KnitItem } from './knit';
 import { KnitConflict, type KnitApi } from './knitApi';
 import { KnitViewer } from './KnitViewer';
 
@@ -94,7 +94,7 @@ function Library({api}:{api:KnitApi}) {
                 {new Date(meta.sentAt).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}
               </time></span>
               <strong>{meta.name}</strong>
-              <span>{meta.width} stitches × {meta.height} rows</span>
+              <span>{knitCount(meta.width,meta.double)} × {meta.height} rows</span>
               <span>{directions[meta.direction]}{meta.double ? ' · Double knitting' : ''}</span>
               <b>Row {currentRow(item)}</b>
             </span>
