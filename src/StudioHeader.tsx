@@ -6,13 +6,14 @@ export function Brand() {
   return <div className="brand"><span className="brand-mark" aria-hidden="true"><span /><span /><span /><span /></span><strong>Colorwork Studio</strong></div>;
 }
 
-export function StudioHeader({ motifs = false, composer = false, children }: { motifs?: boolean; composer?: boolean; children: ReactNode }) {
+export function StudioHeader({ motifs = false, composer = false, knit = false, children }: { motifs?: boolean; composer?: boolean; knit?: boolean; children?: ReactNode }) {
   return <header className="app-header">
     <div className="studio-identity"><Brand />{useContext(CloudStatus)}</div>
     <nav aria-label="Workspace" className="studio-tabs">
-      <a href="#recolor" aria-current={!motifs && !composer ? 'page' : undefined}>Recolor</a>
+      <a href="#recolor" aria-current={!motifs && !composer && !knit ? 'page' : undefined}>Recolor</a>
       <a href="#motifs" aria-current={motifs ? 'page' : undefined}>Motif editor</a>
       <a href="#composer" aria-current={composer ? 'page' : undefined}>Composer</a>
+      <a href="#knit" aria-current={knit ? 'page' : undefined}>Knit</a>
     </nav>
     {children}
     <button type="button" className="sign-out" title="Sign out" aria-label="Sign out"

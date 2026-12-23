@@ -4,6 +4,8 @@ import { buildChart, detectLegendSymbols, detectMatchingSymbols, loadImage } fro
 import { Glyph } from './glyphs';
 import { ChartGuides } from './GuideLayer';
 import { StudioHeader } from './StudioHeader';
+import { SendToKnit } from './SendToKnit';
+import { fromRecolor } from './knit';
 import { axisNumbers, repeatIndices, repeatNumbers, newProject, nextGroupLabel, SYMBOLS, type Cell, type Chart, type PaletteEntry, type Project, type SymbolKind } from './model';
 import { projectJSON, readProject } from './projectFormat';
 import { deleteProject, downloadBlob, fileSafeName, listProjects, loadProject, saveProject } from './storage';
@@ -666,6 +668,7 @@ export default function App() {
       <div className="header-actions">
         <button className="header-link" onClick={showProjects}>Projects</button>
         <button className="header-link" onClick={exportBackup} disabled={!project.charts.length}><Icon name="save" size={17} /> Download JSON</button>
+        <SendToKnit make={chart && (() => fromRecolor(project.id,chart,project.palette))} />
         <button className="primary-button" onClick={() => uploadRef.current?.click()}><Icon name="upload" size={19} /> Upload image</button>
       </div>
       <input ref={uploadRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={onImageFile} />

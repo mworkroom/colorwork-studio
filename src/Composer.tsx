@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StudioHeader } from './StudioHeader';
+import { SendToKnit } from './SendToKnit';
+import { fromComposer } from './knit';
 import { SavedRow } from './SavedRow';
 import { MotifPixels } from './MotifCanvas';
 import { FolderSection } from './MotifEditor';
@@ -219,6 +221,7 @@ export default function Composer({ active, library }: Props) {
         <button className="header-link" onClick={() => setModal('projects')}>Projects</button>
         <button className="header-link" onClick={create}>New project</button>
         <button className="header-link" onClick={() => downloadBlob(new Blob([JSON.stringify(project)], { type: 'application/json' }), fileSafeName(project.name) + '.scarf.json')}>Download JSON</button>
+        <SendToKnit make={docs.current && !outside && !warning ? () => fromComposer(project.id,project.name,design) : null} />
         <button className="primary-button" onClick={() => setModal('pdf')} disabled={!!outside || !!warning}>Save as PDF</button>
       </div>
       <input ref={importRef} type="file" hidden accept=".json,.png" onChange={e => {

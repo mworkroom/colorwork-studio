@@ -31,7 +31,7 @@ export async function signIn() {
 export function restoreWorkspace() {
   const hash = sessionStorage.getItem(returnKey);
   sessionStorage.removeItem(returnKey);
-  if (hash === '#recolor' || hash === '#composer' || hash === '#motifs') {
+  if (hash === '#recolor' || hash === '#composer' || hash === '#motifs' || hash === '#knit') {
     history.replaceState(null, '', location.pathname + hash);
   }
 }

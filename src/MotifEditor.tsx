@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { StudioHeader } from './StudioHeader';
+import { SendToKnit } from './SendToKnit';
+import { fromMotif } from './knit';
 import { MotifLibrary } from './MotifLibrary';
 import { downloadBlob, fileSafeName } from './storage';
 import { CLEAR, CODES, clampArea, colorCounts, copyArea, flipPixels, place, validGauge, type Area, type Gauge, type Motif } from './motif';
@@ -274,6 +276,7 @@ export default function MotifEditor({ active, library }: { active: boolean; libr
       <div className="header-actions">
         <button className="header-link" disabled={loading} onClick={() => setDialog('open')}>Saved motifs</button>
         <button className="header-link" disabled={!current} onClick={download}>Download JSON</button>
+        <SendToKnit make={current && (() => fromMotif(current))} />
         <button className="secondary-button" disabled={loading} onClick={() => setDialog('create')}>New motif</button>
         <button className="primary-button" disabled={loading} onClick={() => input.current?.click()}>Import JSON / PNG</button>
       </div>

@@ -4,8 +4,11 @@ import MotifEditor from './MotifEditor';
 import Composer from './Composer';
 import { useMotifs } from './motifStorage';
 import { CloudGate } from './CloudGate';
+import { KnitWorkspace } from './KnitWorkspace';
+import './knit.css';
 
 function workspace() {
+  if (location.hash === '#knit') return 'knit';
   return location.hash === '#motifs' ? 'motifs' : location.hash === '#composer' ? 'composer' : 'recolor';
 }
 
@@ -27,6 +30,7 @@ function Editors() {
     return () => window.removeEventListener('hashchange', navigate);
   }, []);
   return <>
+    {page === 'knit' && <KnitWorkspace />}
     {visited.recolor && <div hidden={page !== 'recolor'}><App /></div>}
     {visited.motifs && <div hidden={page !== 'motifs'}><MotifEditor active={page === 'motifs'} library={library} /></div>}
     {visited.composer && <div hidden={page !== 'composer'}><Composer active={page === 'composer'} library={library} /></div>}

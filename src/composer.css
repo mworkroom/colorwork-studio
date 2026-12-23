@@ -1,5 +1,5 @@
-/* Keep the three workspaces reachable on smaller desktops. */
-@media(max-width:1340px){
+/* Keep all workspaces reachable on smaller desktops. */
+@media(max-width:1490px){
   .app-header{padding:0 20px;gap:12px}
   .app-header .brand strong{font-size:23px}
   .studio-tabs a{padding:10px}
