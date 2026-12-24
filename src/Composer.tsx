@@ -25,8 +25,9 @@ import { assignBand, editPlacement, independentLayer, members, movePlacement } f
 import { triangleSize } from './triangle';
 import { StartControl } from './TriangleSettings';
 import { EditList, EditTools, useArtworkEditor } from './ArtworkEditor';
+import { ClipReview } from './ClipReview';
 
-type Modal = 'projects' | 'settings' | 'new' | 'duplicate' | 'edit' | 'back' | 'resize' | 'output' | 'pdf' | 'preview' | File;
+type Modal = 'projects' | 'settings' | 'new' | 'duplicate' | 'edit' | 'back' | 'resize' | 'output' | 'pdf' | 'preview' | 'clipping' | File;
 type Props = { active: boolean; library: ReturnType<typeof useMotifs> };
 type Snapshot = { design: Design; name: string };
 
@@ -376,7 +377,11 @@ export default function Composer({ active, library }: Props) {
           <button className="sc-background" onClick={() => panel === 'canvas' ? setModal('settings') : setColorPanel(panel)} title={`Side A background · ${canvas.background}`}>
             <span className="sc-color" style={{ background: canvas.background }} />Background</button></div>
         {triangle && <>
-          <button className="motif-link tri-edit" onClick={()=>setModal('settings')}>Edit shape &amp; sections</button>
+          <div className="clip-actions">
+            <button className="motif-link" onClick={()=>setModal('settings')}>Edit shape &amp; sections</button>
+            <button className="secondary-button" disabled={!design.layers.some(l=>l.visible)}
+              onClick={()=>setModal('clipping')}>Check clipping</button>
+          </div>
           <p>Gold ± shaping · Green borders<br/>Blue turn · Dashed section break</p>
           {design.doubleKnit && <p>Side A · One cell per pair. I-cord is counted separately.</p>}
         </>}
@@ -434,6 +439,16 @@ export default function Composer({ active, library }: Props) {
         </>}
       </aside>
     </div>
+    {modal==='clipping' && triangle && design.layers.some(l=>l.visible) && <ClipReview key={design.id}
+      {...{design,selected,close}} apply={d=>{commit(d);close();}}
+      locate={item=>{
+        const target=design.layers.find(l=>l.id===item.id.layerId)!;
+        editor.choose(target.repeat?'copy':'layout');
+        if (target.repeat) editor.pick(item.id);
+        else select('canvas',target.id);
+        board.current?.inspectCopy(item.focusRow,item.focusX);
+        close();
+      }} />}
     {colorPanel && <SectionColor section={colorPanel} {...{ design, yarns, close }} apply={d => { commit(d); close(); }} />}
     {modal === 'output' && <OutputSides {...{ design, close }} apply={d => { commit(d); close(); }} />}
     {modal === 'pdf' && <PdfSettings {...{ project, proof, close }} remember={pdfOptions => {

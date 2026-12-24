@@ -26,6 +26,19 @@ function validCells(cells:Cells,w:number,h:number) {
   });
 }
 export const validChartEdits = (cells:Cells)=>validCells(cells,MAX_WIDTH,MAX_ROWS);
+export type Protection = {kind:'color'; color:string} | {kind:'area'; cells:string[]} | {kind:'ignore'};
+export function validProtection(p:Protection) {
+  if (!p || typeof p!=='object' || Array.isArray(p)) return false;
+  if (p.kind==='color') return typeof p.color==='string' && /^#[\da-f]{6}$/i.test(p.color);
+  if (p.kind==='ignore') return true;
+  return p.kind==='area' && Array.isArray(p.cells) && p.cells.length<=MAX_SIDE*MAX_SIDE &&
+    new Set(p.cells).size===p.cells.length && p.cells.every(k=>{
+      if (typeof k!=='string') return false;
+      const [x,y]=indices(k);
+      return k===coords(x,y) && [x,y].every(v=>Number.isInteger(v) && v>=0 && v<MAX_SIDE);
+    });
+}
+
 export function validCopyEdits(edits:CopyEdits) {
   return record(edits) && Object.entries(edits).every(([k,v])=>{
     const [row,col] = indices(k);

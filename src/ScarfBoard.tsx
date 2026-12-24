@@ -15,6 +15,7 @@ import { EditBar, EditPixels, type ArtworkEditor } from './ArtworkEditor';
 type Point = { x: number; bottom: number };
 type Zoom = number | 'width' | 'full';
 export type BoardHandle = {
+  inspectCopy: (row:number,x:number)=>void;
   jump: (row: number, panel: Panel, x?: number) => void;
   center: (panel: Panel) => Point | undefined;
 };
@@ -224,9 +225,14 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
   useLayoutEffect(() => {
     if (!size.w) return;
     jump(compact && panel === 'neck' ? height / 2 : scrollRow.current);
+  }, [size, height, unit, rowHeight, panel, top]);
+  // Opening the copy tools can reduce the viewport height after a jump.
+  // Keep the inspected column visible during that second layout.
+  useLayoutEffect(() => {
+    if (!size.w) return;
     const el = viewport.current!;
     el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-  }, [size, height, unit, rowHeight, panel, top]);
+  }, [size.w, unit, panel]);
 
   function begin(e: PointerEvent<HTMLDivElement>) {
     if (e.button || start.current || pan.current || pointer.current!==null) return;
@@ -383,6 +389,7 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
     setZoom(value);
   }
   const [go, setGo] = useState('');
+  const [location,locate] = useState<Point>();
   const [inspected, inspect] = useState('');
   useLayoutEffect(() => { inspect(''); }, [chart]);
   useLayoutEffect(() => { setGo(''); }, [panel, !!chart, single]);
@@ -396,9 +403,20 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
     if (from === 'left' || from === 'right') panes.current[from === 'left' ? 'right' : 'left']?.follow(offset);
   }
   useImperativeHandle(ref, () => ({
+    inspectCopy(row,x) {
+      const at = clamp(row,1,design.height);
+      chooseZoom(Math.max(22,panes.current.canvas?.unit ?? 1));
+      setMask('full');
+      inspectRow(at);
+      setGo(String(at));
+      locate({bottom:at,x:clamp(x+.5,0,design.width)});
+    },
     jump: (row, key, x) => panes.current[key]?.jump(row, x),
     center: key => panes.current[key]?.center(),
   }));
+  useLayoutEffect(()=>{
+    if (location) panes.current.canvas?.jump(location.bottom,location.x);
+  },[location]);
   useLayoutEffect(() => {
     if (single && active) panes.current[panel]?.jump(active.bottom + layerHeight(active) / 2, active.x + active.width / 2);
   }, [panel, single]);

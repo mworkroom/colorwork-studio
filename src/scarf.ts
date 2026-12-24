@@ -5,6 +5,7 @@ import { fitsUnit, placements, sameRepeat, turnRepeat, validRepeat, type Placeme
 
 import { bandRange, MAX_ROWS, MAX_WIDTH, newTriangle, shapeDesign, triangleRows, validTriangle, type Triangle } from './triangle.ts';
 import { copies, coords, edgeX, inBody, indices, pickCopy, validChartEdits, validCopyEdits, type Cells, type CopyEdits } from './artworkEdits.ts';
+import { validProtection, type Protection } from './artworkEdits.ts';
 export { MAX_WIDTH, MAX_ROWS };
 export const PAGE_ROWS = 96;
 
@@ -28,6 +29,7 @@ export interface Layer {
   edited?: Grid;
   repeat?: PlacementRepeat;
   copyEdits?: CopyEdits;
+  protection?: Protection;
   // Clockwise quarter-turn after resizing the original pixels.
   quarter?: boolean;
   // A rounded aspect ratio is not necessarily reversible after a quarter-turn.
@@ -49,7 +51,7 @@ export type Design = {
 };
 export type Canvas = Pick<Design, 'width' | 'height' | 'gauge' | 'background' | 'layers' | 'triangle' | 'chartEdits'>;
 export type Scarf = {
-  format: 'colorwork-scarf'; version: 1 | 2 | 3 | 4 | 5 | 6; id: string; name: string; updatedAt: number;
+  format: 'colorwork-scarf'; version: 1 | 2 | 3 | 4 | 5 | 6 | 7; id: string; name: string; updatedAt: number;
   designs: Design[]; activeId: string;
   pdfOptions?: PdfOptions;
 };
@@ -90,7 +92,8 @@ export function currentDesign(project: Scarf) {
 
 export function updateDesign(project: Scarf, design: Design) {
   // The version covers all designs, even when undoing or editing a different one.
-  const version = project.version === 6 || design.chartEdits || design.layers.some(l=>l.copyEdits) ? 6
+  const version = project.version === 7 || design.layers.some(l=>l.protection) ? 7
+    : project.version === 6 || design.chartEdits || design.layers.some(l=>l.copyEdits) ? 6
     : project.version === 5 || design.triangle ? 5
     : project.version === 4 || design.layers.some(l => l.repeat) ? 4
     : design.doubleKnit !== undefined || design.yarns ? 3 : project.version;
@@ -105,6 +108,7 @@ export function duplicateDesign(project: Scarf, name: string) {
   design.layers = design.layers.map(layer => {
     const copy = { ...layer, id: crypto.randomUUID() };
     if (layer.copyEdits) copy.copyEdits = structuredClone(layer.copyEdits);
+    if (layer.protection) copy.protection = structuredClone(layer.protection);
     if (layer.repeat) {
       copy.repeat = structuredClone(layer.repeat);
       const group = copy.repeat.group;
@@ -467,7 +471,7 @@ export function validDesign(d: Design) {
 
 export function readScarf(input: unknown): Scarf {
   const p = input as Scarf;
-  if (!p || p.format !== 'colorwork-scarf' || ![1, 2, 3, 4, 5, 6].includes(p.version) || !isId(p.id) || !named(p.name)
+  if (!p || p.format !== 'colorwork-scarf' || ![1, 2, 3, 4, 5, 6, 7].includes(p.version) || !isId(p.id) || !named(p.name)
     || !Number.isSafeInteger(p.updatedAt) || !Array.isArray(p.designs) || !p.designs.length)
     throw new Error('Choose a Colorwork Studio scarf JSON file.');
   const designIds = new Set<string>();
@@ -491,6 +495,8 @@ export function readScarf(input: unknown): Scarf {
       ids.add(l.id);
       if (l.copyEdits!==undefined && (p.version<6 || !d.triangle || !validCopyEdits(l.copyEdits)))
         throw new Error('Invalid copy edits.');
+      if (l.protection!==undefined && (p.version<7 || !d.triangle || !validProtection(l.protection)))
+        throw new Error('Invalid clipping protection.');
       if (l.bandId !== undefined && !d.triangle?.bands.some(b => b.id === l.bandId)) throw new Error('Invalid motif section.');
       if (l.repeat !== undefined && (p.version < 4 || !validRepeat(l.repeat, MAX_ROWS)))
         throw new Error('Invalid layer repeat.');

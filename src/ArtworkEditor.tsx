@@ -39,7 +39,7 @@ type Stroke = {
 };
 export type ArtworkEditor = ReturnType<typeof useArtworkEditor>;
 const cellCount = (n:number)=>n+(n===1?' cell':' cells');
-function copyLabel({row,col}:CopyId) {
+export function copyLabel({row,col}:CopyId) {
   if (!row && !col) return 'Base copy';
   return [col && Math.abs(col)+(col<0?' left':' right'),row && Math.abs(row)+(row<0?' down':' up')].filter(Boolean).join(' · ');
 }

@@ -1,0 +1,46 @@
+.clip-actions{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin-top:10px}
+.clip-actions .secondary-button{padding:7px 10px;min-height:36px}
+.composer .motif-dialog[open]:has(.clip-body){display:flex;flex-direction:column;width:min(1140px,96vw);max-height:94dvh}
+.clip-body{display:grid;grid-template-columns:minmax(210px,.9fr) minmax(400px,1.7fr) minmax(250px,1fr);overflow:auto;align-items:start}
+.clip-body section{display:grid;align-content:start;gap:12px;padding:18px 20px;min-width:0;font-size:14px}
+.clip-body h3{margin:0;font-size:17px}
+.clip-body p{margin:0;color:#516171;line-height:1.45;overflow-wrap:anywhere}
+.clip-body p.error-text,.clip-body .clip-loss{color:#ae2038;font-weight:600}
+.clip-gold{color:#955400}
+.clip-body label{min-width:0;gap:5px;font-size:14px}
+.clip-body :is(select,input){width:100%;min-width:0}
+.clip-compare{border-inline:1px solid var(--line)}
+.clip-compare .motif-heading span{color:#315973}
+.clip-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.clip-table,.clip-copy-list{overflow:auto;max-height:min(40dvh,410px);border:1px solid var(--line);border-radius:8px}
+.clip-line,.clip-copy-list button{display:grid;gap:4px;text-align:left;background:white;border:0;border-bottom:1px solid #e3e9ee;width:100%;padding:9px 10px;color:#1d313e}
+.clip-line{grid-template-columns:1.35fr .65fr .68fr 1fr .8fr;text-align:right;font-variant-numeric:tabular-nums;align-items:center;min-height:38px}
+.clip-line>:first-child{text-align:left}
+.clip-table>.clip-line:first-child{position:sticky;top:0;background:#f0f4f7;color:#41586a;font-weight:600;z-index:1}
+.clip-body .clip-line,.clip-body .clip-copy-list button{font-size:14px;white-space:normal}
+.clip-body .clip-wide{grid-column:span 4}
+.clip-body .clip-table button:hover,.clip-copy-list button:hover{background:#f3f7fa}
+.clip-body button[aria-pressed=true]:is(.clip-line,.clip-copy-list button),.clip-custom{background:#e5f2fe;box-shadow:inset 4px 0 #2473b5;color:#104f85}
+.clip-body .clip-table button:disabled{opacity:.6}
+.clip-copy-list{max-height:155px}
+.clip-copy-list strong{overflow-wrap:anywhere}
+.clip-result{display:grid;gap:5px;background:#eef5fb;color:#244d69;line-height:1.35;padding:12px;border-radius:8px}
+.clip-result strong{font-size:16px}
+.clip-grid{display:grid;justify-items:safe center;overflow:auto;max-height:270px;min-width:0;background:#f1f4f7;padding:8px;border-radius:8px}
+.clip-grid canvas{display:block;image-rendering:pixelated;max-width:100%;outline:1px solid #aab8c5}
+.clip-grid canvas.clip-paint{cursor:crosshair;touch-action:none;max-width:none}
+.clip-key{display:flex;gap:12px;flex-wrap:wrap;color:#3c5365}
+.clip-key span:before{content:"";display:inline-block;width:13px;height:13px;background:#f14b62;margin-right:6px;border-radius:2px;vertical-align:-1px}
+.clip-key span+span:before{background:#f8ae42}
+.clip-body p.clip-clear{background:#e9f7f0;color:#216145;padding:12px;border-radius:8px}
+@media(max-width:960px){
+  .clip-body{grid-template-columns:minmax(210px,1fr) minmax(370px,1.6fr)}
+  .clip-body .clip-issues{grid-column:1/-1;border-top:1px solid var(--line)}
+}
+@media(max-width:680px){
+  .clip-body{grid-template-columns:minmax(0,1fr)}
+  .clip-body section{padding:14px;border-inline:0}
+  .clip-line{padding:8px 5px;grid-template-columns:1.2fr .6fr .6fr 1fr .87fr}
+  .clip-table{max-height:290px}
+  .composer .motif-dialog>.clip-footer{padding:10px 12px}
+}
