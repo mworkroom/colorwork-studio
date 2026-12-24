@@ -64,6 +64,18 @@ function rotate(x: number, y: number, turns: number) {
   }
 }
 
+// Resolve an edit by its signed lattice indices even if its original tile
+// has moved outside the visible canvas. Disabled axes leave the edit dormant.
+export function placementAt(tile: PlacementBox, rule: PlacementRepeat | undefined, row: number, col: number) {
+  if (!rule || (row && rule.axis === 'horizontal') || (col && rule.axis === 'vertical')
+    || !fitsUnit(rule,tile.width,tile.height)) return;
+  const turns = rule.turns ?? 0;
+  const width = rule.group?.width ?? (turns % 2 ? tile.height : tile.width);
+  const height = rule.group?.height ?? (turns % 2 ? tile.width : tile.height);
+  const [dx,dy] = rotate(col*(width+rule.gapX)+bandShift(rule,row),row*(height+rule.gapY),turns);
+  return {row,col,x:tile.x+dx,bottom:tile.bottom+dy};
+}
+
 // Only visit copies intersecting the requested box. Index (0, 0) is always
 // the original, including when it is offscreen. Never wrap the identity of
 // a diagonal copy when its displacement exceeds a horizontal period.

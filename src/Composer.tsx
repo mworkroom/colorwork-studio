@@ -24,6 +24,7 @@ import { RepeatControls } from './RepeatControls';
 import { assignBand, editPlacement, independentLayer, members, movePlacement } from './repeatEditing';
 import { triangleSize } from './triangle';
 import { StartControl } from './TriangleSettings';
+import { EditList, EditTools, useArtworkEditor } from './ArtworkEditor';
 
 type Modal = 'projects' | 'settings' | 'new' | 'duplicate' | 'edit' | 'back' | 'resize' | 'output' | 'pdf' | 'preview' | File;
 type Props = { active: boolean; library: ReturnType<typeof useMotifs> };
@@ -93,10 +94,13 @@ export default function Composer({ active, library }: Props) {
   const range = stored && knittingRange(design, stored);
   const filtered = library.items.filter(m => m.name.toLowerCase().includes(query.trim().toLowerCase()));
   const position = canvas.layers.findIndex(l => l.id === selected);
+  const editor = useArtworkEditor(design,selected,setSelected,commit);
+  const editing = triangle && editor.mode!=='layout';
 
   function create() { setFresh(newProject('scarf')); setModal('new'); }
   function close() { setModal(null); setColorPanel(null); }
   function reset() {
+    editor.choose('layout');
     chooseBand('');
     close(); expand(false); setFocused(false); setPast([]); setFuture([]); select('left', null); setError(''); setView('front');
   }
@@ -216,7 +220,15 @@ export default function Composer({ active, library }: Props) {
         if (e.code === 'KeyZ') undo(e.shiftKey);
         else if (e.code === 'KeyY') undo(true);
         else return;
-      } else if (e.key === 'Escape') { if (focused) setFocused(false); else select(panel, null); }
+      } else if (e.key === 'Escape') {
+        if (editing) editor.choose('layout');
+        else if (focused) setFocused(false);
+        else select(panel, null);
+      }
+      else if (editing) {
+        if (editor.mode!=='copy' || !e.key.startsWith('Arrow')) return;
+        editor.nudge(Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft'),Number(e.key==='ArrowUp')-Number(e.key==='ArrowDown'));
+      }
       else if (!layer || side !== 'front') return;
       else if (e.key === 'Delete') remove();
       else if (e.key.startsWith('Arrow')) {
@@ -311,7 +323,8 @@ export default function Composer({ active, library }: Props) {
     <div className="sc-layout">
       <aside className="sc-library">
         {triangle && <StartControl design={design} apply={d=>commit(d)} />}
-        {proof && side !== 'front' ? <ChartKey yarns={proof.yarns} counts={proof.counts} /> : <>
+        {editing ? <EditTools design={design} editor={editor} apply={d=>commit(d)} /> :
+          proof && side !== 'front' ? <ChartKey yarns={proof.yarns} counts={proof.counts} /> : <>
         <div className="sc-library-head">
           <div className="motif-heading"><h2>Motif library</h2><button className="motif-link" disabled={library.loading} onClick={() => importRef.current?.click()}>Import</button></div>
           <input type="search" aria-label="Search motifs" placeholder="Search motifs" value={query} onChange={e => search(e.target.value)} />
@@ -337,6 +350,7 @@ export default function Composer({ active, library }: Props) {
           <FolderSection {...backup} /></div>
       </aside>
       <ScarfBoard key={project.id + design.id} ref={board} design={displayed}
+        editor={triangle ? editor : undefined}
         openPreview={() => setModal('preview')}
         renderPreview={moving => triangle ? null : <DesignPreview design={moving ? withLayer(moving) : design}
           back={moving ? undefined : proof?.backDesign} projectName={project.name} side={side}
@@ -368,11 +382,15 @@ export default function Composer({ active, library }: Props) {
         </>}
         {design.layout && <div className="sc-group sc-panel-tabs">{sectionKeys.map(key =>
           <button key={key} aria-pressed={panel === key} onClick={() => select(key, null)}>{panelNames[key]}</button>)}</div>}
+        {triangle && <EditList editor={editor} locate={(row,x)=>board.current?.jump(row,'canvas',x)} />}
         <div className="sc-layers" key={panel}>
           {!canvas.layers.length && <p>{side === 'front' ? 'Add a motif to start. Top layers cover the ones below.' : 'Add motifs on Side A.'}</p>}
           {canvas.layers.slice().reverse().map(l => <div className={`sc-row${l.id === selected ? ' selected' : ''}
             ${l.repeat?.group && l.repeat.group.id === layer?.repeat?.group?.id ? 'rp-member' : ''}`} key={l.id}>
-            <button className="sc-item" aria-pressed={l.id === selected} onClick={() => focus(l)}>
+            <button className="sc-item" aria-pressed={l.id === selected} onClick={() => {
+              if (editing) { editor.pick(); if (editor.mode==='copy') editor.setTool('move'); }
+              focus(l);
+            }}>
               <MotifPixels grid={transformLayer(l, outline)} /><span><strong>{l.source.name}{l.edited ? ' · edited' : ''}</strong>
                 <small>{triangle?.bands.find(b=>b.id===l.bandId)?.name} {l.bottom + 1}–{l.bottom + layerHeight(l)} {l.repeat && (l.repeat.group ? '· Group' : '· Repeat')} {design.doubleKnit && !triangle && `· ${l.backMode ?? 'Standard'}`} {l.visible && !triangle && layerBounds(canvas, l).outside && '· Outside'}</small></span>
             </button>
@@ -381,7 +399,7 @@ export default function Composer({ active, library }: Props) {
         </div>
         {design.doubleKnit && !triangle && !layer && <p>Choose a layer to set its back design. Use Readable for lettering.</p>}
         {design.doubleKnit && !triangle && layer && yarns && <BackOptions layer={layer} range={range!} background={canvas.background} upright={single} yarns={yarns} update={update} edit={() => setModal('back')} />}
-        {side === 'front' && layer && <>
+        {side === 'front' && layer && !editing && <>
           {triangle && <label className="sc-move">{layer.repeat?.group?'Group section':'Layer section'}
             <select value={layer.bandId ?? ''} onChange={e=>{
               const layers = assignBand(canvas,layer,e.target.value);
