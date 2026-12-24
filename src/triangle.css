@@ -1,0 +1,48 @@
+.tri-mask,.tri-lines,.tri-overlay{position:absolute;pointer-events:none}
+.tri-mask,.tri-lines{inset:0;width:100%;height:100%}
+.tri-mask{overflow:hidden}
+.tri-mask path:not([stroke]){shape-rendering:crispEdges}
+.tri-lines div{position:absolute;left:0;right:0;border-bottom:2px dashed #cd528c;filter:drop-shadow(0 1px 0 white)}
+.tri-lines .tri-turn{border-bottom:2px solid #2887d9}
+.tri-readout{display:flex;flex:1;min-width:190px;flex-wrap:wrap;gap:5px 14px;line-height:1.4;overflow-wrap:anywhere}
+.tri-readout strong{color:#204d6e}
+.tri-edit,.sc-library-head .sc-move{margin-top:12px}
+.sc-triangle .sc-board-bar select{width:auto;max-width:100%;min-height:38px}
+.sc-triangle .sc-move{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin-bottom:8px}
+.sc-triangle .sc-move select{min-width:0;width:100%}
+.tri-start{padding:12px;background:#eef4f9;border-radius:8px;color:#204d6e;margin-bottom:18px;font-size:14px;overflow-wrap:anywhere}
+.tri-start .sc-group{margin-top:8px;justify-content:space-between;font-size:15px}
+.tri-start .sc-group button{min-width:36px}
+@media(min-width:1180px) and (max-width:1380px){
+  .sc-triangle .sc-summary select{width:128px}
+  .sc-triangle .sc-summary .sc-title{max-width:165px}
+  .sc-triangle .sc-summary .sc-group button{padding-inline:8px}
+}
+.motif-dialog .tri-fields,.tri-band{display:grid;gap:12px;min-width:0}
+.motif-dialog .tri-fields{align-content:start}
+.motif-dialog .tri-fields label{min-width:0}
+.tri-fields :is(input[type=number],select,input:not([type])){width:100%;min-width:0}
+.tri-fields .sc-group{flex-wrap:wrap}
+.tri-fields p,.tri-summary p,.tri-band span{margin:0;font-size:14px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.tri-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tri-band{border-top:1px solid var(--line);padding-top:10px;gap:6px}
+.tri-summary{display:flex;align-items:center;gap:16px;background:#eef4f9;padding:14px;border-radius:9px;min-width:0}
+.tri-summary strong{font-size:17px}
+.tri-summary p{margin-top:5px}
+.tri-summary .tri-nearest{color:#8b4605;font-weight:bold}
+.tri-thumb{width:28%;height:158px;display:flex;justify-content:center;align-items:center;background:white;flex:none}
+.tri-thumb>div{position:relative}
+@media(min-width:900px){
+  .motif-dialog:has(.sc-project-form .tri-fields){width:min(960px,95vw)}
+  .sc-project-form:has(.tri-fields){grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:start;column-gap:22px}
+  .sc-project-form:has(.tri-fields)>:not(.sc-kinds,.tri-fields,footer){grid-column:1}
+  .sc-project-form .tri-fields{grid-column:2;grid-row:1/span 5;padding-left:22px;border-left:1px solid var(--line)}
+  .sc-project-form:has(.sc-kinds) .tri-fields{grid-row-start:2}
+  .sc-project-form:has(.tri-fields) footer{grid-column:1/-1}
+}
+@media(max-width:899px){
+  .sc-project-form .sc-kinds.sc-three{grid-template-columns:1fr}
+  .sc-project-form .sc-kinds.sc-three button{display:flex;align-items:center;flex-wrap:wrap}
+  .tri-three{grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}
+  .tri-summary{padding:10px;gap:10px}
+}

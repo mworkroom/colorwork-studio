@@ -3,7 +3,7 @@
 export const sectionKeys = ['left', 'neck', 'right'] as const;
 export type Section = typeof sectionKeys[number];
 export type Panel = Section | 'canvas';
-export type Workspace = 'scarf' | 'free';
+export type Workspace = 'scarf' | 'free' | 'triangle';
 export type Layout = {
   type: 'scarf';
   matchSides?: boolean;

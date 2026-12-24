@@ -38,7 +38,7 @@ type Props = {
 
 function GroupPicker({ canvas, layer, apply, close }: Pick<Props, 'canvas' | 'layer' | 'apply'> & { close: () => void }) {
   const [ids, setIds] = useState([layer.id]);
-  const eligible = canvas.layers.filter(l => !l.repeat?.group);
+  const eligible = canvas.layers.filter(l => !l.repeat?.group && l.bandId === layer.bandId);
   const chosen = eligible.filter(l => ids.includes(l.id));
   const box = extent(chosen);
   const tooLarge = Math.max(box.width, box.height) > MAX_ROWS;
@@ -80,7 +80,7 @@ export function RepeatControls({ canvas, layer, apply, guides, toggleGuides }: P
     apply(editPlacement(layers, movePlacement(canvas, layer, dx, dy)));
   }
   const shift = rule?.axis !== 'horizontal' && rule?.style !== 'straight';
-  const canGroup = layers.some(l => l.id !== layer.id && !l.repeat?.group);
+  const canGroup = layers.some(l => l.id !== layer.id && !l.repeat?.group && l.bandId === layer.bandId);
   return <section aria-label="Repeat settings" className="rp-controls">
     <div className="motif-heading">
       <label className="motif-check"><input type="checkbox" checked={!!rule} onChange={e => {

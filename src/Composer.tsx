@@ -21,7 +21,9 @@ import { DesignPreview } from './DesignPreview';
 import { doubleChart, inferYarns, knittingRange } from './doubleKnitting';
 import { BackEditor, BackOptions, ChartKey, type Side } from './DoubleControls';
 import { RepeatControls } from './RepeatControls';
-import { editPlacement, independentLayer, members, movePlacement } from './repeatEditing';
+import { assignBand, editPlacement, independentLayer, members, movePlacement } from './repeatEditing';
+import { triangleSize } from './triangle';
+import { StartControl } from './TriangleSettings';
 
 type Modal = 'projects' | 'settings' | 'new' | 'duplicate' | 'edit' | 'back' | 'resize' | 'output' | 'pdf' | 'preview' | File;
 type Props = { active: boolean; library: ReturnType<typeof useMotifs> };
@@ -33,6 +35,9 @@ export default function Composer({ active, library }: Props) {
   const backup = useDocumentFolder(docs.current, 'scarf');
   const project = docs.current ?? empty;
   const design = currentDesign(project);
+  const triangle = useMemo(()=>design.triangle && triangleSize(design.triangle,design.gauge),[design.triangle,design.gauge]);
+  const [bandId,chooseBand] = useState('');
+  const targetBand = triangle?.bands.find(b=>b.id===bandId);
   const [selected, setSelected] = useState<string | null>(null);
   const [area, setArea] = useState<Panel>('left');
   const stored = design.layers.find(l => l.id === selected);
@@ -72,9 +77,9 @@ export default function Composer({ active, library }: Props) {
   const importRef = useRef<HTMLInputElement>(null);
   const scarfRef = useRef<HTMLInputElement>(null);
   const { cm, delta } = measures(design);
-  const outside = design.layers.find(l => l.visible && layerBounds(panelSize(design, l.section ?? 'canvas'), l).outside);
+  const outside = triangle ? undefined : design.layers.find(l => l.visible && layerBounds(panelSize(design, l.section ?? 'canvas'), l).outside);
   const result = useMemo(() => {
-    if (!design.doubleKnit || outside) return {};
+    if (!design.doubleKnit || design.triangle || outside) return {};
     try { return { proof: doubleChart(design) }; }
     catch (e) { return { warning: (e as Error).message }; }
   }, [design, outside]);
@@ -92,6 +97,7 @@ export default function Composer({ active, library }: Props) {
   function create() { setFresh(newProject('scarf')); setModal('new'); }
   function close() { setModal(null); setColorPanel(null); }
   function reset() {
+    chooseBand('');
     close(); expand(false); setFocused(false); setPast([]); setFuture([]); select('left', null); setError(''); setView('front');
   }
   function commit(d: Design, name = project.name) {
@@ -161,7 +167,13 @@ export default function Composer({ active, library }: Props) {
     return !single && key === 'neck' ? turnPlacement(l, design.width, true) : l;
   }
   function addFromLibrary(m: Motif) {
-    add(centered(placement(m, panel), panel));
+    const l = centered(placement(m, panel), panel);
+    if (triangle) {
+      l.x = design.triangle?.fixed==='right' ? design.width-l.width : 0;
+      l.bottom = targetBand?.bottom ?? 0;
+      l.bandId = targetBand?.id;
+    }
+    add(l);
   }
   function duplicate() {
     if (!layer) return;
@@ -193,7 +205,7 @@ export default function Composer({ active, library }: Props) {
     if (!active) { setModal(null); return; }
     function key(e: KeyboardEvent) {
       if (e.target instanceof HTMLElement && e.target.closest('input,select,textarea,[contenteditable]')) return;
-      if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat &&
+      if (!design.triangle && e.code === 'KeyP' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat &&
           (modal === 'preview' || (!modal && !colorPanel && !document.querySelector('dialog[open]')))) {
         e.preventDefault();
         setModal(modal === 'preview' ? null : 'preview');
@@ -230,14 +242,14 @@ export default function Composer({ active, library }: Props) {
   if (docs.loading) return <p>Opening projects…</p>;
   const compact = compactHeader || focused;
   const swaps = sectionKeys.filter(key => design.layout?.swapFaces?.[key]);
-  return <div className={`motifs composer${compact ? ' sc-compact' : ''}${focused ? ' sc-focus' : ''}`}>
+  return <div className={`motifs composer${triangle ? ' sc-triangle' : ''}${compact ? ' sc-compact' : ''}${focused ? ' sc-focus' : ''}`}>
     <StudioHeader composer>
       <div className="header-actions">
         <button className="header-link" onClick={() => setModal('projects')}>Projects</button>
         <button className="header-link" onClick={create}>New project</button>
         <button className="header-link" onClick={() => downloadBlob(new Blob([JSON.stringify(project)], { type: 'application/json' }), fileSafeName(project.name) + '.scarf.json')}>Download JSON</button>
-        <SendToKnit make={docs.current && !outside && !warning ? () => fromComposer(project.id,project.name,design) : null} />
-        <button className="primary-button" onClick={() => setModal('pdf')} disabled={!!outside || !!warning}>Save as PDF</button>
+        {!triangle && <SendToKnit make={docs.current && !outside && !warning ? () => fromComposer(project.id,project.name,design) : null} />}
+        {!triangle && <button className="primary-button" onClick={() => setModal('pdf')} disabled={!!outside || !!warning}>Save as PDF</button>}
       </div>
       <input ref={importRef} type="file" hidden accept=".json,.png" onChange={e => {
         if (e.target.files?.[0]) setModal(e.target.files[0]);
@@ -264,7 +276,8 @@ export default function Composer({ active, library }: Props) {
         onChange={e => { setView('front'); commit({ ...design, doubleKnit: e.target.checked }); }} />Double knitting</label>
       <div className="sc-dimensions">
         <strong>{knitCount(design.width,!!design.doubleKnit,true)} × {design.height} rows · {cm}</strong>
-        <span>{design.minCm}–{design.maxCm} cm · {delta === 0 ? 'Within target' : `${Math.abs(delta)} rows ${delta > 0 ? 'over' : 'short'}`}</span>
+        {triangle ? <span>Turn {triangle.turn} · Return {triangle.turn+1} · {design.triangle!.fixed} fixed</span> :
+          <span>{design.minCm}–{design.maxCm} cm · {delta === 0 ? 'Within target' : `${Math.abs(delta)} rows ${delta > 0 ? 'over' : 'short'}`}</span>}
       </div>
       <div className="sc-group">
         <button disabled={!past.length} onClick={() => undo(false)}>Undo</button>
@@ -275,7 +288,7 @@ export default function Composer({ active, library }: Props) {
         <button aria-pressed={focused} onClick={toggleFocus}>{focused ? 'Exit focus' : 'Focus'}</button>
       </div>
     </div>
-    {design.doubleKnit && <div className="dk-bar">
+    {design.doubleKnit && !triangle && <div className="dk-bar">
       <div className="sc-group" role="group" aria-label="Double knitting view">
         {(['front', 'back', 'combined'] as const).map((key, i) =>
           <button key={key} aria-pressed={side === key} disabled={!proof && i > 0}
@@ -297,11 +310,18 @@ export default function Composer({ active, library }: Props) {
     </div>}
     <div className="sc-layout">
       <aside className="sc-library">
+        {triangle && <StartControl design={design} apply={d=>commit(d)} />}
         {proof && side !== 'front' ? <ChartKey yarns={proof.yarns} counts={proof.counts} /> : <>
         <div className="sc-library-head">
           <div className="motif-heading"><h2>Motif library</h2><button className="motif-link" disabled={library.loading} onClick={() => importRef.current?.click()}>Import</button></div>
           <input type="search" aria-label="Search motifs" placeholder="Search motifs" value={query} onChange={e => search(e.target.value)} />
-          <p>Click to add to <strong>{panelNames[panel]}</strong> or drag onto the chart.</p>
+          {triangle ? <>
+            <label className="sc-move">Add to section<select value={targetBand?.id ?? ''} onChange={e=>chooseBand(e.target.value)}>
+              <option value="">Whole scarf</option>
+              {triangle.bands.map(b=><option key={b.id} value={b.id}>{b.name} · {b.first}–{b.last}</option>)}
+            </select></label>
+            <p>Click to start at the fixed edge, or drag onto the chart.</p>
+          </> : <p>Click to add to <strong>{panelNames[panel]}</strong> or drag onto the chart.</p>}
         </div>
         <div className="sc-list">{filtered.map(m =>
           <button key={m.id} className="sc-item" draggable aria-label={`Add ${m.name}`} onDragStart={e => {
@@ -318,7 +338,7 @@ export default function Composer({ active, library }: Props) {
       </aside>
       <ScarfBoard key={project.id + design.id} ref={board} design={displayed}
         openPreview={() => setModal('preview')}
-        renderPreview={moving => <DesignPreview design={moving ? withLayer(moving) : design}
+        renderPreview={moving => triangle ? null : <DesignPreview design={moving ? withLayer(moving) : design}
           back={moving ? undefined : proof?.backDesign} projectName={project.name} side={side}
           open={modal === 'preview'} show={() => setModal('preview')} close={close} />}
         {...{ single, focused, folded, toggleNeck, repeatGuides }} color={setColorPanel}
@@ -329,11 +349,23 @@ export default function Composer({ active, library }: Props) {
         panel={combined ? 'canvas' : panel} chart={combined ? proof?.chart : undefined} readOnly={side !== 'front'}
         startRow={combined && range ? (range.first + range.last) / 2 : undefined}
         {...{ selected, select, update, resize, dragged }}
-        drop={(m, key, x, y) => { add(positionInPanel(design, placement(m, key), key, x, y, single), false); setDragged(null); }} />
+        drop={(m, key, x, y) => {
+          const l = positionInPanel(design, placement(m, key), key, x, y, single);
+          if (targetBand) {
+            l.bandId = targetBand.id;
+            l.bottom = Math.max(targetBand.bottom,Math.min(targetBand.last-1,l.bottom));
+          }
+          add(l,false); setDragged(null);
+        }} />
       <aside className="sc-inspector">
-        <div className="motif-heading"><h2>{panelNames[panel]} · Layers ({canvas.layers.length})</h2>
+        <div className="motif-heading"><h2>{triangle?'Triangle Scarf':panelNames[panel]} · Layers ({canvas.layers.length})</h2>
           <button className="sc-background" onClick={() => panel === 'canvas' ? setModal('settings') : setColorPanel(panel)} title={`Side A background · ${canvas.background}`}>
             <span className="sc-color" style={{ background: canvas.background }} />Background</button></div>
+        {triangle && <>
+          <button className="motif-link tri-edit" onClick={()=>setModal('settings')}>Edit shape &amp; sections</button>
+          <p>Gold ± shaping · Green borders<br/>Blue turn · Dashed section break</p>
+          {design.doubleKnit && <p>Side A · One cell per pair. I-cord is counted separately.</p>}
+        </>}
         {design.layout && <div className="sc-group sc-panel-tabs">{sectionKeys.map(key =>
           <button key={key} aria-pressed={panel === key} onClick={() => select(key, null)}>{panelNames[key]}</button>)}</div>}
         <div className="sc-layers" key={panel}>
@@ -342,14 +374,24 @@ export default function Composer({ active, library }: Props) {
             ${l.repeat?.group && l.repeat.group.id === layer?.repeat?.group?.id ? 'rp-member' : ''}`} key={l.id}>
             <button className="sc-item" aria-pressed={l.id === selected} onClick={() => focus(l)}>
               <MotifPixels grid={transformLayer(l, outline)} /><span><strong>{l.source.name}{l.edited ? ' · edited' : ''}</strong>
-                <small>{l.bottom + 1}–{l.bottom + layerHeight(l)} {l.repeat && (l.repeat.group ? '· Group' : '· Repeat')} {design.doubleKnit && `· ${l.backMode ?? 'Standard'}`} {l.visible && layerBounds(canvas, l).outside && '· Outside'}</small></span>
+                <small>{triangle?.bands.find(b=>b.id===l.bandId)?.name} {l.bottom + 1}–{l.bottom + layerHeight(l)} {l.repeat && (l.repeat.group ? '· Group' : '· Repeat')} {design.doubleKnit && !triangle && `· ${l.backMode ?? 'Standard'}`} {l.visible && !triangle && layerBounds(canvas, l).outside && '· Outside'}</small></span>
             </button>
             <button className="motif-link" onClick={() => update({ ...l, visible: !l.visible })}>{l.visible ? 'Hide' : 'Show'}</button>
           </div>)}
         </div>
-        {design.doubleKnit && !layer && <p>Choose a layer to set its back design. Use Readable for lettering.</p>}
-        {design.doubleKnit && layer && yarns && <BackOptions layer={layer} range={range!} background={canvas.background} upright={single} yarns={yarns} update={update} edit={() => setModal('back')} />}
+        {design.doubleKnit && !triangle && !layer && <p>Choose a layer to set its back design. Use Readable for lettering.</p>}
+        {design.doubleKnit && !triangle && layer && yarns && <BackOptions layer={layer} range={range!} background={canvas.background} upright={single} yarns={yarns} update={update} edit={() => setModal('back')} />}
         {side === 'front' && layer && <>
+          {triangle && <label className="sc-move">{layer.repeat?.group?'Group section':'Layer section'}
+            <select value={layer.bandId ?? ''} onChange={e=>{
+              const layers = assignBand(canvas,layer,e.target.value);
+              commit(withPanelLayers(layers));
+              focus(layers[position]);
+            }}>
+              <option value="">Whole scarf</option>
+              {triangle.bands.map(b=><option key={b.id} value={b.id}>{b.name} · {b.first}–{b.last}</option>)}
+            </select>
+          </label>}
           <RepeatControls key={'repeat-' + layer.id + single} canvas={canvas} layer={layer} guides={repeatGuides}
             toggleGuides={showRepeatGuides} apply={layers => commit(withPanelLayers(layers))} />
           <div className="sc-layer-actions">
@@ -392,7 +434,7 @@ export default function Composer({ active, library }: Props) {
               setModal('projects');
             }
           }}>
-          <span><strong>{item.name}</strong><small>{currentDesign(item).layout ? 'Scarf' : 'Free Canvas'} · {item.designs.length} designs · {new Date(item.updatedAt).toLocaleString()}</small></span>
+          <span><strong>{item.name}</strong><small>{currentDesign(item).triangle ? 'Triangle Scarf' : currentDesign(item).layout ? 'Scarf' : 'Free Canvas'} · {item.designs.length} designs · {new Date(item.updatedAt).toLocaleString()}</small></span>
         </SavedRow>)}
       </div>
       <footer><button className="secondary-button" onClick={() => scarfRef.current?.click()}>Open project JSON</button>

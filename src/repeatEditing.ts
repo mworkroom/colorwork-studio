@@ -1,5 +1,6 @@
 import { layerHeight, MAX_ROWS, type Canvas, type Layer } from './scarf.ts';
 import type { PlacementBox, PlacementRepeat } from './placementRepeat.ts';
+import { bandRange } from './triangle.ts';
 
 export const defaultRepeat: PlacementRepeat = { axis: 'both', style: 'straight', gapX: 0, gapY: 0, shift: 0 };
 
@@ -48,12 +49,20 @@ export function fitGroup(rule: PlacementRepeat, layers: Layer[], tight = false):
 
 export function groupRepeat(layers: Layer[], selection: Layer[], anchor: Layer) {
   if (selection.length < 2 || !selection.includes(anchor) ||
-    selection.some(l => l.section !== anchor.section || l.repeat?.group)) {
+    selection.some(l => l.section !== anchor.section || l.bandId !== anchor.bandId || l.repeat?.group)) {
     throw new Error('Select at least two ungrouped layers in the same panel.');
   }
   const rule = { ...(anchor.repeat ?? defaultRepeat), group: { id: crypto.randomUUID(), width: 0, height: 0 } };
   if (rule.gapX > MAX_ROWS || rule.gapY > MAX_ROWS) throw new Error('Reduce the gap before grouping.');
   return setRepeat(layers, selection, fitGroup(rule, selection, true));
+}
+
+export function assignBand(canvas: Canvas, layer: Layer, bandId?: string) {
+  if (!canvas.triangle) return canvas.layers;
+  const group = members(canvas.layers,layer);
+  const band = bandRange(canvas.triangle,canvas.height,bandId);
+  const dy = band ? band.bottom - extent(group).bottom : 0;
+  return canvas.layers.map(l => group.includes(l) ? {...l,bandId:band?.id,bottom:l.bottom+dy} : l);
 }
 
 // Retain each member's visible pitch when detaching it from its neighbours.

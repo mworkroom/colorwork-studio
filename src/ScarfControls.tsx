@@ -11,6 +11,8 @@ import {
   flipLayer, transformLayer, validDesign, type Canvas, type Design, type Layer, type Scarf, type Yarns,
 } from './scarf';
 import { defaultLayout, panelNames, rowRange, sectionKeys, totalRows, type Section, type Workspace } from './workspace';
+import { newTriangle } from './triangle';
+import { ShapeFields, ShapeSummary, previewShape } from './TriangleSettings';
 
 type Modal = { close: () => void };
 
@@ -77,11 +79,14 @@ export function Settings({ creating, project, design, close, apply }: Modal & {
 }) {
   const [name, setName] = useState(project.name);
   const [base, setBase] = useState(design);
+  const [shape, setShape] = useState(design.triangle);
   const [color, background] = useState(design.background);
   const [match, setMatch] = useState(true);
   const [hex, setHex] = useState<string | null>(null);
   // Preview from the last chosen palette. A picker can pass through the other yarn.
   const d = useMemo(() => changeBackground(base, color, match), [base, color, match]);
+  const result = useMemo(()=>shape && previewShape(d,shape),[d,shape]);
+  const ready = result ? result.design : d;
   function set(next: Design) {
     const { yarns } = changeBackground(next, base.background, false);
     const layout = next.layout && { ...next.layout, backgrounds: base.layout?.backgrounds };
@@ -92,8 +97,9 @@ export function Settings({ creating, project, design, close, apply }: Modal & {
   const [draft, edit] = useState<{ key: Section; text: string } | null>(null);
   const layout = d.layout;
   function switchWorkspace(kind: Workspace) {
-    if (kind === (layout ? 'scarf' : 'free')) return;
-    if (name === 'Untitled canvas' || name === 'Untitled scarf') setName(kind === 'scarf' ? 'Untitled scarf' : 'Untitled canvas');
+    if (kind === (shape ? 'triangle' : layout ? 'scarf' : 'free')) return;
+    if (name === 'Untitled canvas' || name === 'Untitled scarf') setName(kind === 'free' ? 'Untitled canvas' : 'Untitled scarf');
+    setShape(kind === 'triangle' ? newTriangle() : undefined);
     link(false);
     const next = kind === 'scarf' ? { ...defaultLayout } : undefined;
     set({ ...d, layout: next, height: next ? totalRows(next) : d.height });
@@ -109,20 +115,22 @@ export function Settings({ creating, project, design, close, apply }: Modal & {
     return <label>{label}<input required type="number" min={1} max={max} step={max ? 1 : 'any'} value={d[key] || ''}
       onChange={e => set({ ...d, [key]: +e.target.value })} /></label>;
   }
-  return <Dialog title={creating ? 'New project' : layout ? 'Scarf settings' : 'Free Canvas settings'} close={close}>
-    <form className="sc-project-form" onSubmit={e => { e.preventDefault(); apply(name.trim(), { ...d, name: d.name.trim() }); }}>
-      {creating && <div className="sc-kinds">
+  return <Dialog title={creating ? 'New project' : shape ? 'Triangle Scarf settings' : layout ? 'Scarf settings' : 'Free Canvas settings'} close={close}>
+    <form className="sc-project-form" onSubmit={e => { e.preventDefault(); if (ready) apply(name.trim(), { ...ready, name: d.name.trim() }); }}>
+      {creating && <div className="sc-kinds sc-three">
         <button type="button" aria-pressed={!!layout} onClick={() => switchWorkspace('scarf')}><strong>Scarf</strong>Left, neck and right</button>
-        <button type="button" aria-pressed={!layout} onClick={() => switchWorkspace('free')}><strong>Free Canvas</strong>One continuous grid</button>
+        <button type="button" aria-pressed={!!shape} onClick={() => switchWorkspace('triangle')}><strong>Triangle Scarf</strong>Shape and repeat</button>
+        <button type="button" aria-pressed={!layout && !shape} onClick={() => switchWorkspace('free')}><strong>Free Canvas</strong>One continuous grid</button>
       </div>}
       <div className="motif-pair">
         <label>Project name<input value={name} onChange={e => setName(e.target.value)} required /></label>
         <label>Design name<input value={d.name} onChange={e => set({ ...d, name: e.target.value })} required /></label>
       </div>
-      <div className="motif-pair">{field('Width (stitches)', 'width', MAX_WIDTH)}
+      {shape && result ? <ShapeSummary t={shape} base={d} result={result} /> : <div className="motif-pair">{field('Width (stitches)', 'width', MAX_WIDTH)}
         {layout ? <div className="sc-total"><strong>{d.height} rows in total</strong>{asCm(d.height)} cm</div> : field('Total rows', 'height', MAX_ROWS)}
-      </div>
+      </div>}
       <GaugeFields value={d.gauge} onChange={gauge => set({ ...d, gauge })} />
+      {shape && result && <ShapeFields t={shape} base={d} result={result} change={setShape} />}
       {layout && <section className="sc-lengths">
         <div className="motif-heading"><h2>Section lengths</h2>
           <div className="sc-group">
@@ -158,8 +166,8 @@ export function Settings({ creating, project, design, close, apply }: Modal & {
           <p>The PDF turns the neck 90° counterclockwise and the entire right side 180°.</p>
         </div>
       </section>}
-      <div className="motif-pair">{field('Target min (cm)', 'minCm')}{field('Target max (cm)', 'maxCm')}</div>
-      {d.minCm > d.maxCm && <span className="error-text">Maximum length must be at least the minimum.</span>}
+      {!shape && <div className="motif-pair">{field('Target min (cm)', 'minCm')}{field('Target max (cm)', 'maxCm')}</div>}
+      {!shape && d.minCm > d.maxCm && <span className="error-text">Maximum length must be at least the minimum.</span>}
       <section className="sc-background-settings">
         <div className="motif-color">
           <label htmlFor="sc-background">{layout ? 'Base background' : 'Background'}</label>
@@ -182,7 +190,8 @@ export function Settings({ creating, project, design, close, apply }: Modal & {
         background(next.background);
       }} />
       <footer><button type="button" className="secondary-button" onClick={close}>Cancel</button>
-        <button className="primary-button" disabled={!name.trim() || !validDesign(d)}>Apply</button></footer>
+        <button className="primary-button" disabled={!name.trim() || !ready || !validDesign(ready)}>
+          {result?.size && Math.abs(result.size.difference)>.00001 ? 'Apply nearest fit' : 'Apply'}</button></footer>
     </form>
   </Dialog>;
 }

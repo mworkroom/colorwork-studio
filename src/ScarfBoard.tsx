@@ -8,6 +8,8 @@ import type { Grid, Motif } from './motif';
 import { instructions } from './doubleKnitting';
 import { placements, type PlacementBox } from './placementRepeat';
 import { editPlacement, extent, members, movePlacement, unitBox } from './repeatEditing';
+import { bandRange, type Mask } from './triangle';
+import { RowDetails, SectionLines, TriangleMask } from './TriangleChart';
 
 type Point = { x: number; bottom: number };
 type Zoom = number | 'width' | 'full';
@@ -38,6 +40,7 @@ type PaneHandle = {
 };
 
 type PaneProps = Pick<Props, 'selected' | 'update' | 'resize' | 'dragged' | 'drop' | 'select' | 'panel' | 'readOnly' | 'chart' | 'startRow' | 'outline' | 'repeatGuides'> & {
+  mask: Mask; inspectRow: (row:number)=>void;
   inspect: (text: string) => void;
   design: Canvas; ref: Ref<PaneHandle>; zoom: Zoom; knit: boolean; guides: boolean;
   compact: boolean; fullHeight: number; sync: (offset: number) => void;
@@ -48,8 +51,8 @@ type PaneProps = Pick<Props, 'selected' | 'update' | 'resize' | 'dragged' | 'dro
 const LayerImage = memo(function LayerImage({ layer, design, outline }: { layer: Layer; design: Canvas; outline?: string }) {
   const { source, edited, width, turned, flipped, inverted, backMode } = layer;
   const pixels = useMemo(() => transformLayer(layer, outline), [source, edited, width, turned, flipped, inverted, backMode, outline, layer.quarter, layer.rotatedSize]);
-  const repeated = useMemo(() => layer.repeat && repeatedGrid(design, layer, pixels),
-    [pixels, layer.repeat, layer.x, layer.bottom, design.width, design.height]);
+  const repeated = useMemo(() => (layer.repeat || layer.bandId) && repeatedGrid(design, layer, pixels),
+    [pixels, layer.repeat, layer.x, layer.bottom, layer.bandId, design.width, design.height, design.triangle]);
   if (repeated) return <div className="sc-art" style={{ inset: 0 }}><MotifPixels grid={repeated} /></div>;
   const { top, height } = layerBounds(design, layer);
   return <div className="sc-art" style={{ left: layer.x / design.width * 100 + '%', top: top / design.height * 100 + '%',
@@ -58,9 +61,10 @@ const LayerImage = memo(function LayerImage({ layer, design, outline }: { layer:
   </div>;
 });
 
-export function Artwork({ design, chart, outline }: { design: Canvas; chart?: Grid; outline?: string }) {
+export function Artwork({ design, chart, outline, mask='gray' }: { design: Canvas; chart?: Grid; outline?: string; mask?:Mask }) {
   return <div className="sc-artwork" style={{ background: design.background }}>
     {chart ? <MotifPixels grid={chart} /> : design.layers.map(l => l.visible && <LayerImage key={l.id} layer={l} design={design} outline={outline} />)}
+    {design.triangle && <TriangleMask design={design} mask={mask} />}
   </div>;
 }
 
@@ -80,7 +84,9 @@ function RepeatGuides({ design, layer, view, unit, rowHeight }: {
       copies += `M${p.x * unit} ${(design.height - p.bottom - tile.height) * rowHeight}h${width}v${height}h-${width}z`;
     }
   }
-  return <svg className="rp-guides" width="100%" height="100%" fill="none" aria-hidden="true">
+  const band = design.triangle && bandRange(design.triangle,design.height,layer.bandId);
+  return <svg className="rp-guides" width="100%" height="100%" fill="none" aria-hidden="true"
+    style={band ? {clipPath:'inset('+(design.height-band.last)*rowHeight+'px 0 '+band.bottom*rowHeight+'px 0)'} : undefined}>
     <path d={copies} stroke="white" strokeWidth="2.5" opacity=".68" />
     <path d={copies} stroke="#b63329" strokeWidth="1.5" strokeDasharray="5 3" />
     {layer.repeat?.group && <path d={anchor} stroke="#ce382a" strokeWidth="2.5" />}
@@ -88,7 +94,7 @@ function RepeatGuides({ design, layer, view, unit, rowHeight }: {
 }
 
 function Pane({ design, panel, selected, select, update, resize, dragged, drop, ref, zoom, knit, guides, readOnly, chart, inspect, startRow, outline,
-  compact, fullHeight, sync, cross, preview, setPreview, repeatGuides }: PaneProps) {
+  compact, fullHeight, sync, cross, preview, setPreview, repeatGuides, mask, inspectRow }: PaneProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const scrollRow = useRef(startRow ?? 1);
@@ -227,8 +233,9 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
       return;
     }
     const scale = (e.target as Element).classList.contains('sc-grip');
-    const layer = scale ? active : hitLayer(design, x, y);
-    select(panel, layer?.id ?? null);
+    const layer = scale ? active : hitLayer(design, x, y, mask==='full');
+    if (design.triangle) inspectRow(height-y);
+    if (layer || !design.triangle) select(panel, layer?.id ?? null);
     if (!layer && !readOnly) {
       const el = viewport.current!;
       pan.current = { id: e.pointerId, x: el.scrollLeft + e.clientX, y: el.scrollTop + e.clientY };
@@ -273,7 +280,7 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
     return at(e.clientX, e.clientY, motif.width, motif.height);
   }
   return <div className="sc-body">
-      <div className="sc-scroll" ref={viewport} aria-label={panelNames[panel] + ' grid'} onScroll={e => {
+      <div className="sc-scroll" ref={viewport} aria-label={(design.triangle?'Triangle Scarf':panelNames[panel]) + ' grid'} onScroll={e => {
         syncScroll();
         if (e.currentTarget.scrollTop !== followTarget.current) sync(offset());
         followTarget.current = null;
@@ -293,7 +300,7 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
               else if (start.current) setPreview(motion(e));
             }}
             onPointerUp={e => stop(e)} onPointerCancel={e => stop(e, true)} onLostPointerCapture={e => stop(e, true)}>
-            <Artwork design={shown} chart={chart} outline={outline} />
+            <Artwork design={shown} chart={chart} outline={outline} mask={mask} />
             {repeatGuides && !readOnly && active?.repeat &&
               <RepeatGuides design={shown} layer={active} view={visibleBox} unit={unit} rowHeight={rowHeight} />}
             {active && <div className={`sc-selection${layerBounds(shown, active).outside ? ' invalid' : ''}`}
@@ -309,13 +316,17 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
               alternateRows={alternateRows}
               fontSize={fontSize} lanes={lanes} grid={Math.min(unit, rowHeight) >= 4} shownRows={shownRows} shownCols={shownCols} />
           </svg>}
+          {design.triangle && <div className="tri-overlay" style={{left,top,width:w,height:h}}>
+            {mask==='hide' && <TriangleMask design={design} mask={mask} outsideOnly />}
+            {guides && <SectionLines design={design} />}
+          </div>}
         </div>
       </div>
       {!compact && <div className="sc-map" title="Click to navigate the chart" onClick={e => {
         const box = e.currentTarget.getBoundingClientRect();
         jump(Math.round((box.bottom - e.clientY) / box.height * height));
       }}>
-        <Artwork design={shown} chart={chart} outline={outline} />
+        <Artwork design={shown} chart={chart} outline={outline} mask={mask} />
         <div className="sc-window" style={{ top: view.top * 100 + '%', height: view.height * 100 + '%' }} />
       </div>}
     </div>;
@@ -324,7 +335,9 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
 export function ScarfBoard({ design, panel, selected, select, update, resize, dragged, drop, ref, readOnly, chart, startRow, single, expand, focused, folded, toggleNeck, color, openPreview, renderPreview, repeatGuides }: Props) {
   const panes = useRef<Partial<Record<Panel, PaneHandle | null>>>({});
   const [preview, setPreview] = useState<Layer | null>(null);
-  const [sideZoom, setSideZoom] = useState<Zoom>('width');
+  const [sideZoom, setSideZoom] = useState<Zoom>(design.triangle?'full':'width');
+  const [mask,setMask] = useState<Mask>('gray');
+  const [row,inspectRow] = useState(1);
   const [neckZoom, setNeckZoom] = useState<Zoom>('full');
   const [chartZoom, setChartZoom] = useState<Zoom>('width');
   const [zoom, setZoom] = chart ? [chartZoom, setChartZoom]
@@ -402,7 +415,7 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
           }}>{single ? 'Show all' : '⤢'}</button>
       </div>}
       {!hidden && <Pane ref={handle => { panes.current[key] = handle; }} panel={key} design={local}
-        {...{ selected, select, resize, dragged, drop, guides, knit, compact, preview, setPreview, readOnly, chart, inspect, outline, repeatGuides }}
+        {...{ selected, select, resize, dragged, drop, guides, knit, compact, preview, setPreview, readOnly, chart, inspect, outline, repeatGuides, mask, inspectRow }}
         startRow={initialRow} zoom={fixed ?? (chart ? chartZoom : key === 'neck' ? neckZoom : sideZoom)}
         fullHeight={compact && key !== 'neck' ? Math.max(layout!.left, layout!.right) : local.height}
         sync={offset => { if (linked && compact) sync(key, offset); }}
@@ -432,22 +445,26 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
         const from = panel === 'right' ? 'right' : 'left';
         if (e.target.checked) sync(from, panes.current[from]?.offset() ?? 0);
       }} />Sync scroll</label>}
+      {design.triangle && <select aria-label="No Stitch display" value={mask} onChange={e=>setMask(e.target.value as Mask)}>
+        <option value="gray">No Stitch · Gray</option><option value="hide">Hide No Stitch</option>
+        <option value="full">Full pattern</option>
+      </select>}
       <div className="sc-group">
         <button aria-pressed={guides} onClick={() => setGuides(!guides)}>Grid</button>
         <button aria-pressed={knit} onClick={() => setKnit(!knit)}>Knit ratio</button>
-        <button className="image-open" onClick={openPreview} title="Preview design and export PNG (P)" aria-keyshortcuts="P">
+        {!design.triangle && <button className="image-open" onClick={openPreview} title="Preview design and export PNG (P)" aria-keyshortcuts="P">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>
           </svg>Preview
-        </button>
+        </button>}
       </div>
     </div>
     <div className={compact ? folded ? 'sc-panels folded' : 'sc-panels' : 'sc-single'}>{panels.map(renderPane)}</div>
     <div className="sc-board-bar sc-bottom">
-      <span aria-live="polite">{layout && <strong>{panelNames[panel]} · </strong>}
+      {design.triangle ? <RowDetails design={design} active={active} index={row} /> : <span aria-live="polite">{layout && <strong>{panelNames[panel]} · </strong>}
         {active ? `Rows ${active.bottom + 1}–${active.bottom + layerHeight(active)} · ${active.width} × ${layerHeight(active)}`
-          : chart ? inspected || 'Click a pair for both knitting instructions' : readOnly ? 'Select a motif to edit its back' : 'Drop a motif or click to add'}</span>
-      <form onSubmit={e => { e.preventDefault(); if (go) panes.current[panel]?.jump(+go); }}>
+          : chart ? inspected || 'Click a pair for both knitting instructions' : readOnly ? 'Select a motif to edit its back' : 'Drop a motif or click to add'}</span>}
+      <form onSubmit={e => { e.preventDefault(); if (go) { panes.current[panel]?.jump(+go); inspectRow(+go); } }}>
         <input type="number" aria-label="Go to row" placeholder="Row" min={1} max={canvas.height} value={go} onChange={e => setGo(e.target.value)} />
         <button>Go</button>
       </form>

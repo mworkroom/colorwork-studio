@@ -35,6 +35,7 @@ export function inferYarns(d: Design, front?: string[][]): Yarns {
   if (front) {
     let base = 0, other = 0;
     for (const row of front) for (const cell of row) {
+      if (cell === CLEAR) continue;
       const color = cell.toUpperCase();
       if (color === background) base++;
       else {
