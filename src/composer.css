@@ -169,6 +169,34 @@
 .sc-layer-actions{padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid var(--line)}
 .sc-layer-actions button{padding:5px 9px;flex:auto}
 .sc-layer-actions button:last-child{color:#a63626}
+.sc-row.rp-member{box-shadow:inset 3px 0 #3971a4}
+.rp-controls{display:grid;gap:10px;border-block:1px solid var(--line);padding:10px 0 12px;margin-bottom:14px}
+.rp-controls .motif-heading{min-height:30px;font-size:15px}
+.rp-controls .motif-link{font-size:14px}
+.rp-controls .motif-check{font-size:15px;color:#27343e}
+.rp-controls p{margin:0}
+.rp-info{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-radius:6px;background:#edf4fa;padding:8px 10px;font-size:14px;color:#315973}
+.rp-info .motif-check{font-size:14px}
+.rp-grid{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.rp-grid label,.rp-step{display:grid;gap:5px;color:#4c5b69;font-size:14px;font-weight:600;align-content:end}
+.rp-step>div{display:grid;grid-template-columns:32px minmax(0,1fr) 32px}
+.rp-step button{border:1px solid #c7cfd7;background:#f5f8fa;font-size:18px;color:#27343e;border-radius:6px 0 0 6px}
+.rp-step button:last-child{border-radius:0 6px 6px 0}
+.rp-step button:hover:not(:disabled){background:#e5edf4}
+.motifs .rp-grid input[type=number]{border-radius:0;border-inline:0;text-align:center;appearance:textfield;padding:0 2px;font-size:15px}
+.rp-grid input::-webkit-inner-spin-button,.rp-grid input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.motifs .rp-grid select,.motifs .rp-grid input[type=number]{height:36px}
+.motifs .rp-grid select{padding:0 5px}
+.rp-step:has(input:disabled),.rp-grid label:has(select:disabled){opacity:.58}
+.rp-step small{color:#a63626;font-size:13px}
+.rp-picker{display:grid;gap:9px;background:#f3f6f9;border-radius:8px;padding:12px}
+.rp-picker .motif-pixels{height:34px;width:34px;object-fit:contain}
+.rp-picker .motif-check input,.rp-picker .motif-pixels{flex:none}
+.rp-picker .motif-check span{overflow-wrap:anywhere}
+.rp-picker .motif-actions{justify-content:flex-end}
+.rp-guides{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
+.rp-preview{height:calc(94dvh - 150px);overflow:auto;background:#eef1f4;display:flex;padding:18px}
+.rp-preview>div{flex:none;margin:auto;position:relative}
 .sc-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin-top:14px}
 .sc-settings label{gap:4px}
 .sc-align{margin-top:12px}

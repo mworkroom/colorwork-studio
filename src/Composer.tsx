@@ -20,6 +20,8 @@ import { PdfSettings } from './PdfSettings';
 import { DesignPreview } from './DesignPreview';
 import { doubleChart, inferYarns, knittingRange } from './doubleKnitting';
 import { BackEditor, BackOptions, ChartKey, type Side } from './DoubleControls';
+import { RepeatControls } from './RepeatControls';
+import { editPlacement, independentLayer, members, movePlacement } from './repeatEditing';
 
 type Modal = 'projects' | 'settings' | 'new' | 'duplicate' | 'edit' | 'back' | 'resize' | 'output' | 'pdf' | 'preview' | File;
 type Props = { active: boolean; library: ReturnType<typeof useMotifs> };
@@ -38,6 +40,7 @@ export default function Composer({ active, library }: Props) {
   const [compactHeader, collapse] = useState(false);
   const [focused, setFocused] = useState(false);
   const [folded, fold] = useState(false);
+  const [repeatGuides, showRepeatGuides] = useState(true);
   const [colorPanel, setColorPanel] = useState<Section | null>(null);
   const [view, setView] = useState<Side>('front');
   const panel = design.layout ? stored?.section ?? (area === 'canvas' ? 'left' : area) : 'canvas';
@@ -120,16 +123,27 @@ export default function Composer({ active, library }: Props) {
   function toStored(l: Layer) {
     return single && l.section === 'neck' ? turnPlacement(l, design.width, true) : l;
   }
-  function withLayer(next: Layer) {
+  function withPanelLayers(layers: Layer[]) {
+    const changes = new Map<string,Layer>();
+    layers.forEach((item,i) => {
+      if (item !== canvas.layers[i]) changes.set(item.id, toStored(item));
+    });
+    return { ...design, layers: design.layers.map(l => changes.get(l.id) ?? l) };
+  }
+  function withLayer(next: Layer, together = true) {
+    if (next.repeat?.group) return withPanelLayers(editPlacement(canvas.layers, next, together));
     const original = design.layers.find(l => l.id === next.id);
     const moved = original && original.section !== next.section &&
       sectionBackground(design, original.section) !== sectionBackground(design, next.section);
     const replacement = toStored(moved ? rebaseCustom(next) : next);
     return { ...design, layers: design.layers.map(l => l.id === next.id ? replacement : l) };
   }
-  function update(next: Layer) { commit(withLayer(next)); }
+  function update(next: Layer, together = true) {
+    try { commit(withLayer(next, together)); }
+    catch (e) { setError((e as Error).message); }
+  }
   function changeSettings(next: Layer) {
-    update(next);
+    update(next, false);
     if (layer && (next.bottom !== layer.bottom || next.x !== layer.x)) focus(next);
   }
   function add(l: Layer, reveal = true) {
@@ -156,11 +170,13 @@ export default function Composer({ active, library }: Props) {
     const bottom = above + height <= canvas.height ? above : Math.max(0, layer.bottom - height - 4);
     const beside = layer.x + layer.width + 4;
     const x = beside + layer.width <= canvas.width ? beside : Math.max(0, layer.x - layer.width - 4);
-    add({ ...layer, id: crypto.randomUUID(), ...(panel === 'neck' && !single ? { x } : { bottom }) });
+    add({ ...independentLayer(layer), id: crypto.randomUUID(), ...(panel === 'neck' && !single ? { x } : { bottom }) });
   }
   function remove() {
     if (!layer) return;
-    commit({ ...design, layers: design.layers.filter(l => l.id !== layer.id) });
+    const rest = members(design.layers, stored!).filter(l => l.id !== layer.id);
+    const layers = design.layers.filter(l => l.id !== layer.id);
+    commit({ ...design, layers: rest.length === 1 ? layers.map(l => l === rest[0] ? independentLayer(l) : l) : layers });
     select(panel, null);
   }
   function reorder(by: number) {
@@ -192,10 +208,9 @@ export default function Composer({ active, library }: Props) {
       else if (!layer || side !== 'front') return;
       else if (e.key === 'Delete') remove();
       else if (e.key.startsWith('Arrow')) {
-        const x = layer.x + Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
-        const bottom = layer.bottom + Number(e.key === 'ArrowUp') - Number(e.key === 'ArrowDown');
-        if (x > -layer.width && x < canvas.width && bottom > -layerHeight(layer) && bottom < canvas.height)
-          update({ ...layer, x, bottom });
+        const moved = movePlacement(canvas, layer, Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft'),
+          Number(e.key === 'ArrowUp') - Number(e.key === 'ArrowDown'));
+        if (moved.x !== layer.x || moved.bottom !== layer.bottom) update(moved);
       } else return;
       e.preventDefault();
     }
@@ -306,7 +321,7 @@ export default function Composer({ active, library }: Props) {
         renderPreview={moving => <DesignPreview design={moving ? withLayer(moving) : design}
           back={moving ? undefined : proof?.backDesign} projectName={project.name} side={side}
           open={modal === 'preview'} show={() => setModal('preview')} close={close} />}
-        {...{ single, focused, folded, toggleNeck }} color={setColorPanel}
+        {...{ single, focused, folded, toggleNeck, repeatGuides }} color={setColorPanel}
         expand={value => {
           if (!value && panel === 'neck') { setFocused(false); fold(false); }
           expand(value);
@@ -323,10 +338,11 @@ export default function Composer({ active, library }: Props) {
           <button key={key} aria-pressed={panel === key} onClick={() => select(key, null)}>{panelNames[key]}</button>)}</div>}
         <div className="sc-layers" key={panel}>
           {!canvas.layers.length && <p>{side === 'front' ? 'Add a motif to start. Top layers cover the ones below.' : 'Add motifs on Side A.'}</p>}
-          {canvas.layers.slice().reverse().map(l => <div className={`sc-row${l.id === selected ? ' selected' : ''}`} key={l.id}>
+          {canvas.layers.slice().reverse().map(l => <div className={`sc-row${l.id === selected ? ' selected' : ''}
+            ${l.repeat?.group && l.repeat.group.id === layer?.repeat?.group?.id ? 'rp-member' : ''}`} key={l.id}>
             <button className="sc-item" aria-pressed={l.id === selected} onClick={() => focus(l)}>
               <MotifPixels grid={transformLayer(l, outline)} /><span><strong>{l.source.name}{l.edited ? ' · edited' : ''}</strong>
-                <small>{l.bottom + 1}–{l.bottom + layerHeight(l)} {design.doubleKnit && `· ${l.backMode ?? 'Standard'}`} {l.visible && layerBounds(canvas, l).outside && '· Outside'}</small></span>
+                <small>{l.bottom + 1}–{l.bottom + layerHeight(l)} {l.repeat && (l.repeat.group ? '· Group' : '· Repeat')} {design.doubleKnit && `· ${l.backMode ?? 'Standard'}`} {l.visible && layerBounds(canvas, l).outside && '· Outside'}</small></span>
             </button>
             <button className="motif-link" onClick={() => update({ ...l, visible: !l.visible })}>{l.visible ? 'Hide' : 'Show'}</button>
           </div>)}
@@ -334,12 +350,15 @@ export default function Composer({ active, library }: Props) {
         {design.doubleKnit && !layer && <p>Choose a layer to set its back design. Use Readable for lettering.</p>}
         {design.doubleKnit && layer && yarns && <BackOptions layer={layer} range={range!} background={canvas.background} upright={single} yarns={yarns} update={update} edit={() => setModal('back')} />}
         {side === 'front' && layer && <>
+          <RepeatControls key={'repeat-' + layer.id + single} canvas={canvas} layer={layer} guides={repeatGuides}
+            toggleGuides={showRepeatGuides} apply={layers => commit(withPanelLayers(layers))} />
           <div className="sc-layer-actions">
             <button title="Bring forward" aria-label="Bring forward" disabled={position === canvas.layers.length - 1} onClick={() => reorder(1)}>↑</button>
             <button title="Send backward" aria-label="Send backward" disabled={position === 0} onClick={() => reorder(-1)}>↓</button>
             <button onClick={duplicate}>Duplicate</button><button onClick={remove}>Delete</button>
           </div>
-          {design.layout && <label className="sc-move">Move to section
+          {design.layout && layer.repeat?.group && <p>Ungroup to move a layer to another section.</p>}
+          {design.layout && !layer.repeat?.group && <label className="sc-move">Move to section
             <select value={panel} onChange={e => {
               const key = e.target.value as Panel;
               const orient = !single && (key === 'neck' || panel === 'neck');
@@ -395,7 +414,7 @@ export default function Composer({ active, library }: Props) {
       const copy = library.items.some(item => item.id === m.id) ? { ...m, id: crypto.randomUUID(), name: m.name + ' copy' } : m;
       library.save(copy, true); search(''); close(); addFromLibrary(copy);
     }} />}
-    {modal === 'edit' && layer && <EditCopy {...{ layer, close }} design={canvas} apply={l => { update(l); close(); }} />}
+    {modal === 'edit' && layer && <EditCopy {...{ layer, close, outline }} design={canvas} apply={l => { update(l); close(); }} />}
     {modal === 'back' && layer && yarns && <BackEditor upright={single} {...{ layer, canvas, yarns, close }} motifs={library.items} apply={l => { update(l); close(); }} />}
     {modal === 'resize' && layer && resized && <ResizePreview original={layer} next={resized} outline={outline} close={close}
       apply={() => { update(resized); close(); }} />}

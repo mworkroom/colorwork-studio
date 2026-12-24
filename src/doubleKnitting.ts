@@ -1,6 +1,7 @@
 import { CLEAR, CODES, type Grid } from './motif.ts';
 import { compose, contrastYarn, layerBounds, layerHeight, outlineRows, placedRows, sectionBackground, transformLayer, transformRows, turnRows, validDesign, validYarns, type Design, type Layer, type Yarns } from './scarf.ts';
 import { panelSize, sectionKeys } from './workspace.ts';
+import { mirrorRepeat } from './placementRepeat.ts';
 
 // Codes index this single key on screen, in PDFs and when decoding a stitch pair.
 export const pairs = [
@@ -108,6 +109,7 @@ function backLayer(d: Design, l: Layer, yarns: Yarns): Layer {
   const edited = backGrid(l, yarns, sectionBackground(d, l.section));
   const neck = l.section === 'neck';
   return { ...l, edited, quarter: false, rotatedSize: undefined, turned: false, flipped: false, inverted: false,
+    ...(l.repeat && { repeat: mirrorRepeat(l.repeat, neck) }),
     x: neck ? l.x : size.width - l.x - l.width,
     bottom: neck ? size.height - l.bottom - edited.height : l.bottom };
 }

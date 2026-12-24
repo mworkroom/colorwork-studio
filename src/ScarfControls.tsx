@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Dialog, GaugeFields } from './MotifImport';
 import { Editor } from './MotifEditor';
 import { YarnSettings } from './DoubleControls';
 import { customRows } from './doubleKnitting';
 import { MotifPixels } from './MotifCanvas';
+import { Artwork } from './ScarfBoard';
 import { createMotif, type Motif } from './motif';
 import {
   changeBackground, changeSectionBackground, sectionBackground, changeYarn, layerBounds, layerHeight, layerWarning, matchMonochrome, maxLayerWidth, MAX_ROWS, MAX_WIDTH, newLayer,
@@ -186,17 +187,30 @@ export function Settings({ creating, project, design, close, apply }: Modal & {
   </Dialog>;
 }
 
-export function EditCopy({ layer, design, close, apply }: Modal & { layer: Layer; design: Canvas; apply: (l: Layer) => void }) {
+export function EditCopy({ layer, design, close, apply, outline }: Modal & { layer: Layer; design: Canvas; apply: (l: Layer) => void; outline?: string }) {
   const [m, save] = useState(() => createMotif(transformLayer(layer), layer.source.name, design.gauge));
+  const [preview, show] = useState(false);
+  const viewport = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (!el) return;
+    el.scrollLeft = (layer.x + layer.width / 2) * 16 - el.clientWidth / 2;
+    el.scrollTop = (design.height - layer.bottom - layerHeight(layer) / 2) * 16 - el.clientHeight / 2;
+  }, [preview, design.height, layer]);
+  const { width, height, palette, rows } = m;
+  const next = { ...layer, width, quarter: false, rotatedSize: undefined, turned: false, flipped: false, inverted: false,
+    customBack: layer.customBack ? customRows(layer, layer.customBack) : undefined, edited: { width, height, palette, rows } };
   return <Dialog title={`Edit placement · ${layer.source.name}`} close={close}>
-    <Editor motif={m} save={save} active placement />
-    <footer><span>Only this placement will change.</span>
+    <div hidden={preview}><Editor motif={m} save={save} active={!preview} placement /></div>
+    {preview && <div className="rp-preview" ref={viewport}>
+      <div style={{ width: design.width * 16, height: design.height * 16 }}>
+        <Artwork design={{ ...design, layers: design.layers.map(l => l.id === layer.id ? next : l) }} outline={outline} />
+      </div>
+    </div>}
+    <footer><span>{layer.repeat ? 'Edits affect every repeat of this layer.' : 'Only this placement will change.'}</span>
+      {layer.repeat && <button className="secondary-button" onClick={() => show(!preview)}>{preview ? 'Back to pixels' : 'Preview repeats'}</button>}
       <button className="secondary-button" onClick={close}>Cancel</button>
-      <button className="primary-button" onClick={() => {
-        const { width, height, palette, rows } = m;
-        apply({ ...layer, width, quarter: false, rotatedSize: undefined, turned: false, flipped: false, inverted: false,
-          customBack: layer.customBack ? customRows(layer, layer.customBack) : undefined, edited: { width, height, palette, rows } });
-      }}>Apply edits</button></footer>
+      <button className="primary-button" onClick={() => { apply(next); close(); }}>Apply edits</button></footer>
   </Dialog>;
 }
 

@@ -1,6 +1,7 @@
 import { CLEAR, CODES, MAX_SIDE, defaultGauge, readMotif, validGauge, type FlipDirection, type Gauge, type Grid, type Motif } from './motif.ts';
 import { assemble, defaultLayout, panelSize, sectionKeys, totalRows, type Layout, type Panel, type Section, type Workspace } from './workspace.ts';
 import type { PdfOptions } from './pdfLayout.ts';
+import { fitsUnit, placements, sameRepeat, turnRepeat, validRepeat, type PlacementRepeat } from './placementRepeat.ts';
 
 export const MAX_WIDTH = 256;
 export const MAX_ROWS = 4096;
@@ -23,6 +24,7 @@ export interface Layer {
   inverted: boolean;
   visible: boolean;
   edited?: Grid;
+  repeat?: PlacementRepeat;
   // Clockwise quarter-turn after resizing the original pixels.
   quarter?: boolean;
   // A rounded aspect ratio is not necessarily reversible after a quarter-turn.
@@ -42,7 +44,7 @@ export type Design = {
 };
 export type Canvas = Pick<Design, 'width' | 'height' | 'gauge' | 'background' | 'layers'>;
 export type Scarf = {
-  format: 'colorwork-scarf'; version: 1 | 2 | 3; id: string; name: string; updatedAt: number;
+  format: 'colorwork-scarf'; version: 1 | 2 | 3 | 4; id: string; name: string; updatedAt: number;
   designs: Design[]; activeId: string;
   pdfOptions?: PdfOptions;
 };
@@ -82,13 +84,28 @@ export function currentDesign(project: Scarf) {
 }
 
 export function updateDesign(project: Scarf, design: Design) {
-  const version = design.doubleKnit !== undefined || design.yarns ? 3 : project.version;
+  // The version covers all designs, even when undoing or editing a different one.
+  const version = project.version === 4 || design.layers.some(l => l.repeat) ? 4
+    : design.doubleKnit !== undefined || design.yarns ? 3 : project.version;
   return { ...project, version, designs: project.designs.map(d => d.id === design.id ? design : d) } satisfies Scarf;
 }
 
 export function duplicateDesign(project: Scarf, name: string) {
   const design = { ...currentDesign(project), id: crypto.randomUUID(), name };
-  design.layers = design.layers.map(layer => ({ ...layer, id: crypto.randomUUID() }));
+  const groups = new Map<string, string>();
+  design.layers = design.layers.map(layer => {
+    const copy = { ...layer, id: crypto.randomUUID() };
+    if (layer.repeat) {
+      copy.repeat = structuredClone(layer.repeat);
+      const group = copy.repeat.group;
+      if (group) {
+        const id = groups.get(group.id) ?? crypto.randomUUID();
+        groups.set(group.id, id);
+        group.id = id;
+      }
+    }
+    return copy;
+  });
   return { ...project, designs: [...project.designs, design], activeId: design.id };
 }
 
@@ -196,6 +213,7 @@ export function turnPlacement(l: Layer, stitches: number, clockwise: boolean): L
     bottom: clockwise ? stitches - l.x - l.width : l.x,
     quarter: !l.quarter, rotatedSize: undefined,
     turned: halfTurn === l.flipped ? l.turned : !l.turned };
+  if (l.repeat) next.repeat = turnRepeat(l.repeat, clockwise);
   if (layerHeight(next) !== l.width) next.rotatedSize = { width: height, height: l.width };
   return next;
 }
@@ -220,15 +238,23 @@ export function layerBounds(d: Pick<Canvas, 'width' | 'height'>, l: Layer) {
   const height = layerHeight(l);
   const top = d.height - l.bottom - height;
   const right = d.width - l.x - l.width;
-  return { top, right, height, outside: Math.min(l.x, l.bottom, top, right) < 0 };
+  // Partial tiles are expected for repeats. Keep the original overflow guard for single layers.
+  let outside = Math.min(l.x, l.bottom, top, right) < 0;
+  if (l.repeat) {
+    const tile = { x: l.x, bottom: l.bottom, width: l.width, height };
+    const view = { x: 0, bottom: 0, width: d.width, height: d.height };
+    outside = placements(tile, l.repeat, view).next().done === true;
+  }
+  return { top, right, height, outside };
 }
 
 export function layerWarning(d: Pick<Canvas, 'width' | 'height'>, l: Layer) {
   const bounds = layerBounds(d, l);
+  if (!bounds.outside) return '';
+  if (l.repeat && !fitsUnit(l.repeat, l.width, bounds.height)) return 'Larger than the repeat unit';
   if (l.width > d.width) return `${l.width - d.width} stitches too wide`;
   if (bounds.height > d.height) return `${bounds.height - d.height} rows too tall`;
-  if (bounds.outside) return 'Outside the grid';
-  return '';
+  return 'Outside the grid';
 }
 
 // Inspect the final silhouette, before any outlines are painted. The frame
@@ -319,18 +345,52 @@ export function compose(d: Design) {
   });
 }
 
+// Shared by panel rendering, output and Knit. Clip in panel coordinates
+// before indexing the top-to-bottom pixel rows of the transformed motif.
+function paintLayer(d: Pick<Canvas, 'width' | 'height'>, layer: Layer, grid: Grid,
+  put: (x: number, y: number, code: string) => void) {
+  const tile = { x: layer.x, bottom: layer.bottom, width: grid.width, height: grid.height };
+  const view = { x: 0, bottom: 0, width: d.width, height: d.height };
+  for (const { x, bottom } of placements(tile, layer.repeat, view)) {
+    const top = d.height - bottom - grid.height;
+    const right = Math.min(grid.width, d.width - x);
+    const end = Math.min(grid.height, d.height - top);
+    for (let r = Math.max(0, -top); r < end; r++) {
+      const row = grid.rows[r];
+      for (let c = Math.max(0, -x); c < right; c++) {
+        if (row[c] !== CLEAR) put(x + c, top + r, row[c]);
+      }
+    }
+  }
+}
+
+export function repeatedGrid(d: Pick<Canvas, 'width' | 'height'>, layer: Layer, grid: Grid): Grid {
+  const rows = Array.from({ length: d.height }, () => Array<string>(d.width).fill(CLEAR));
+  paintLayer(d, layer, grid, (x, y, code) => { rows[y][x] = code; });
+  return { width: d.width, height: d.height, palette: grid.palette, rows: rows.map(row => row.join('')) };
+}
+
+export function hitLayer(d: Canvas, x: number, y: number) {
+  const bottom = d.height - y - 1;
+  for (let i = d.layers.length - 1; i >= 0; i--) {
+    const l = d.layers[i];
+    if (!l.visible) continue;
+    const height = layerHeight(l);
+    const tile = { x: l.x, bottom: l.bottom, width: l.width, height };
+    for (const copy of placements(tile, l.repeat, { x, bottom, width: 1, height: 1 })) {
+      if (transformLayer(l).rows[height - 1 - (bottom - copy.bottom)][x - copy.x] !== CLEAR) return l;
+    }
+  }
+}
+
 function composeCanvas(d: Canvas, outline?: string) {
   const result = Array.from({ length: d.height }, () => Array<string>(d.width).fill(d.background));
   for (const layer of d.layers) {
     if (!layer.visible) continue;
-    const { top, outside } = layerBounds(d, layer);
+    const { outside } = layerBounds(d, layer);
     if (outside) throw new Error(`${layer.source.name} — ${layerWarning(d, layer)}. Move, resize or hide it first.`);
     const grid = transformLayer(layer, outline);
-    grid.rows.forEach((row, r) => {
-      for (let c = 0; c < grid.width; c++) {
-        if (row[c] !== CLEAR) result[top + r][layer.x + c] = grid.palette[CODES.indexOf(row[c])];
-      }
-    });
+    paintLayer(d, layer, grid, (x, y, code) => { result[y][x] = grid.palette[CODES.indexOf(code)]; });
   }
   return result;
 }
@@ -371,7 +431,7 @@ export function validDesign(d: Design) {
 
 export function readScarf(input: unknown): Scarf {
   const p = input as Scarf;
-  if (!p || p.format !== 'colorwork-scarf' || ![1, 2, 3].includes(p.version) || !isId(p.id) || !named(p.name)
+  if (!p || p.format !== 'colorwork-scarf' || ![1, 2, 3, 4].includes(p.version) || !isId(p.id) || !named(p.name)
     || !Number.isSafeInteger(p.updatedAt) || !Array.isArray(p.designs) || !p.designs.length)
     throw new Error('Choose a Colorwork Studio scarf JSON file.');
   const designIds = new Set<string>();
@@ -381,11 +441,23 @@ export function readScarf(input: unknown): Scarf {
       || !Array.isArray(d.layers)) throw new Error('Invalid design.');
     designIds.add(d.id);
     const ids = new Set<string>();
+    const groups = new Map<string, PlacementRepeat>();
     for (const l of d.layers) {
+      // Moving a whole unit can put a member's origin beyond the panel, even after ungrouping.
+      const limit = p.version === 4 ? MAX_ROWS * 2 : 0;
       if (!l || !isId(l.id) || ids.has(l.id) || (d.layout ? !l.section || !sectionKeys.includes(l.section) : l.section !== undefined)
-        || !integer(l.x, -MAX_SIDE, l.section === 'neck' ? MAX_ROWS : MAX_WIDTH) || !integer(l.bottom, -MAX_SIDE, MAX_ROWS)
+        || !integer(l.x, -(limit || MAX_SIDE), limit || (l.section === 'neck' ? MAX_ROWS : MAX_WIDTH))
+        || !integer(l.bottom, -(limit || MAX_SIDE), limit || MAX_ROWS)
         || [l.visible, l.turned, l.flipped, l.inverted].some(v => typeof v !== 'boolean')) throw new Error('Invalid layer settings.');
       ids.add(l.id);
+      if (l.repeat !== undefined && (p.version < 4 || !validRepeat(l.repeat, MAX_ROWS)))
+        throw new Error('Invalid layer repeat.');
+      if (l.repeat?.group) {
+        const key = (l.section ?? 'canvas') + ':' + l.repeat.group.id;
+        const rule = groups.get(key);
+        if (rule && !sameRepeat(rule, l.repeat)) throw new Error('Inconsistent repeat group.');
+        groups.set(key, l.repeat);
+      }
       if ((l.backMode !== undefined && (p.version < 3 || !backModes.includes(l.backMode)))
         || (l.backMode === 'Custom' && !l.customBack)) throw new Error('Invalid back mode.');
       if (l.customBackground !== undefined && (!l.customBack || !['0','1'].includes(l.customBackground)))

@@ -2,10 +2,12 @@ import { memo, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, 
 import { ChartGuides } from './GuideLayer';
 import { labelIndices } from './chartGuides';
 import { MotifPixels } from './MotifCanvas';
-import { frontOutline, layerBounds, layerHeight, maxLayerWidth, panelCanvas, transformLayer, turnPlacement, turnRows, type Canvas, type Design, type Layer } from './scarf';
+import { frontOutline, hitLayer, layerBounds, layerHeight, maxLayerWidth, MAX_ROWS, panelCanvas, repeatedGrid, transformLayer, turnPlacement, turnRows, type Canvas, type Design, type Layer } from './scarf';
 import { panelNames, rowRange, type Panel, type Section } from './workspace';
 import type { Grid, Motif } from './motif';
 import { instructions } from './doubleKnitting';
+import { placements, type PlacementBox } from './placementRepeat';
+import { editPlacement, extent, members, movePlacement, unitBox } from './repeatEditing';
 
 type Point = { x: number; bottom: number };
 type Zoom = number | 'width' | 'full';
@@ -14,6 +16,7 @@ export type BoardHandle = {
   center: (panel: Panel) => Point | undefined;
 };
 type Props = {
+  repeatGuides: boolean;
   readOnly?: boolean; chart?: Grid; startRow?: number; outline?: string;
   design: Design; panel: Panel; selected: string | null; select: (panel: Panel, id: string | null) => void;
   update: (layer: Layer) => void; resize: (layer: Layer) => void;
@@ -34,7 +37,7 @@ type PaneHandle = {
   transfer: (x: number, y: number, layer: Layer) => Layer | undefined;
 };
 
-type PaneProps = Pick<Props, 'selected' | 'update' | 'resize' | 'dragged' | 'drop' | 'select' | 'panel' | 'readOnly' | 'chart' | 'startRow' | 'outline'> & {
+type PaneProps = Pick<Props, 'selected' | 'update' | 'resize' | 'dragged' | 'drop' | 'select' | 'panel' | 'readOnly' | 'chart' | 'startRow' | 'outline' | 'repeatGuides'> & {
   inspect: (text: string) => void;
   design: Canvas; ref: Ref<PaneHandle>; zoom: Zoom; knit: boolean; guides: boolean;
   compact: boolean; fullHeight: number; sync: (offset: number) => void;
@@ -45,6 +48,9 @@ type PaneProps = Pick<Props, 'selected' | 'update' | 'resize' | 'dragged' | 'dro
 const LayerImage = memo(function LayerImage({ layer, design, outline }: { layer: Layer; design: Canvas; outline?: string }) {
   const { source, edited, width, turned, flipped, inverted, backMode } = layer;
   const pixels = useMemo(() => transformLayer(layer, outline), [source, edited, width, turned, flipped, inverted, backMode, outline, layer.quarter, layer.rotatedSize]);
+  const repeated = useMemo(() => layer.repeat && repeatedGrid(design, layer, pixels),
+    [pixels, layer.repeat, layer.x, layer.bottom, design.width, design.height]);
+  if (repeated) return <div className="sc-art" style={{ inset: 0 }}><MotifPixels grid={repeated} /></div>;
   const { top, height } = layerBounds(design, layer);
   return <div className="sc-art" style={{ left: layer.x / design.width * 100 + '%', top: top / design.height * 100 + '%',
     width: width / design.width * 100 + '%', height: height / design.height * 100 + '%' }}>
@@ -52,25 +58,37 @@ const LayerImage = memo(function LayerImage({ layer, design, outline }: { layer:
   </div>;
 });
 
-function Artwork({ design, chart, outline }: { design: Canvas; chart?: Grid; outline?: string }) {
+export function Artwork({ design, chart, outline }: { design: Canvas; chart?: Grid; outline?: string }) {
   return <div className="sc-artwork" style={{ background: design.background }}>
     {chart ? <MotifPixels grid={chart} /> : design.layers.map(l => l.visible && <LayerImage key={l.id} layer={l} design={design} outline={outline} />)}
   </div>;
 }
 
-function hitTest(d: Canvas, x: number, y: number) {
-  for (let i = d.layers.length - 1; i >= 0; i--) {
-    const l = d.layers[i];
-    const { top, height } = layerBounds(d, l);
-    if (!l.visible || x < l.x || x >= l.x + l.width || y < top || y >= top + height) continue;
-    if (transformLayer(l).rows[y - top][x - l.x] !== '.') return l;
-  }
-}
-
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
+function RepeatGuides({ design, layer, view, unit, rowHeight }: {
+  design: Canvas; layer: Layer; view: PlacementBox; unit: number; rowHeight: number;
+}) {
+  const tile = unitBox(design.layers, layer);
+  const width = tile.width * unit, height = tile.height * rowHeight;
+  const anchor = `M${tile.x * unit} ${(design.height - tile.bottom - tile.height) * rowHeight}h${width}v${height}h-${width}z`;
+  // At overview scale, a box around each tiny cell would obscure the entire pattern.
+  let copies = '';
+  if (width >= 7 && height >= 7) {
+    for (const p of placements(tile,layer.repeat,view)) {
+      if (!p.col && !p.row) continue;
+      copies += `M${p.x * unit} ${(design.height - p.bottom - tile.height) * rowHeight}h${width}v${height}h-${width}z`;
+    }
+  }
+  return <svg className="rp-guides" width="100%" height="100%" fill="none" aria-hidden="true">
+    <path d={copies} stroke="white" strokeWidth="2.5" opacity=".68" />
+    <path d={copies} stroke="#b63329" strokeWidth="1.5" strokeDasharray="5 3" />
+    {layer.repeat?.group && <path d={anchor} stroke="#ce382a" strokeWidth="2.5" />}
+  </svg>;
+}
+
 function Pane({ design, panel, selected, select, update, resize, dragged, drop, ref, zoom, knit, guides, readOnly, chart, inspect, startRow, outline,
-  compact, fullHeight, sync, cross, preview, setPreview }: PaneProps) {
+  compact, fullHeight, sync, cross, preview, setPreview, repeatGuides }: PaneProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const scrollRow = useRef(startRow ?? 1);
@@ -81,6 +99,7 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [view, setView] = useState({ top: 0, height: 1 });
   const { width, height } = design;
+  const [visibleBox, setVisibleBox] = useState<PlacementBox>({x:0,bottom:0,width:0,height:0});
   const dropGrid = useMemo(() => dragged && (compact && panel === 'neck'
     ? { width: dragged.height, height: dragged.width, palette: dragged.palette, rows: turnRows(dragged.rows, true) }
     : dragged), [dragged, compact, panel]);
@@ -98,9 +117,13 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
     const here = (preview.section ?? 'canvas') === panel;
     const layers = design.layers.slice();
     const index = layers.findIndex(l => l.id === preview.id);
-    if (index >= 0) layers.splice(index, 1, ...here ? [preview] : []);
-    else if (here) layers.push(preview);
-    shown = { ...design, layers };
+    if (here && index >= 0 && preview.repeat?.group) {
+      shown = { ...design, layers: editPlacement(layers, preview) };
+    } else {
+      if (index >= 0) layers.splice(index, 1, ...here ? [preview] : []);
+      else if (here) layers.push(preview);
+      shown = { ...design, layers };
+    }
   }
   const active = shown.layers.find(l => l.id === selected && l.visible);
   const cols = useMemo(() => Array.from({ length: width }, (_, i) => width - i), [width]);
@@ -129,11 +152,21 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
   function syncScroll() {
     const el = viewport.current!;
     if (!size.w || !el.clientHeight) return;
+    if (hasRepeat) {
+      const x = Math.max(0, Math.floor((el.scrollLeft - left) / unit));
+      const bottom = Math.max(0, Math.floor((top + h - el.scrollTop - el.clientHeight) / rowHeight));
+      setVisibleBox({ x, bottom, width: Math.min(width-x, Math.ceil(el.clientWidth / unit) + 2),
+        height: Math.min(height-bottom, Math.ceil(el.clientHeight / rowHeight) + 2) });
+    }
     const visible = Math.min(1, el.clientHeight / h);
     const position = clamp((el.scrollTop - top) / h, 0, 1 - visible);
     if (!compact) setView({ top: position, height: visible });
     if (visible < 1) scrollRow.current = (1 - position - visible / 2) * height;
   }
+  const hasRepeat = design.layers.some(l => l.repeat);
+  useLayoutEffect(() => {
+    if (hasRepeat) syncScroll();
+  }, [hasRepeat, width, left, size, unit, rowHeight]);
   function jump(row: number, x?: number) {
     const el = viewport.current!;
     scrollRow.current = row;
@@ -194,7 +227,7 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
       return;
     }
     const scale = (e.target as Element).classList.contains('sc-grip');
-    const layer = scale ? active : hitTest(design, x, y);
+    const layer = scale ? active : hitLayer(design, x, y);
     select(panel, layer?.id ?? null);
     if (!layer && !readOnly) {
       const el = viewport.current!;
@@ -213,10 +246,17 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
     const dx = Math.round((e.clientX - s.x) / unit);
     const dy = Math.round((s.y - e.clientY) / rowHeight);
     const l = s.layer;
-    if (s.scale) return { ...l, width: clamp(l.width + dx, 1, maxLayerWidth(l)) };
-    const moved = cross(e.clientX, e.clientY, l);
+    if (s.scale) {
+      const resized = { ...l, width: clamp(l.width + dx, 1, maxLayerWidth(l)) };
+      if (l.repeat?.group) {
+        const size = extent(members(design.layers, l).map(item => item.id === l.id ? resized : item));
+        if (Math.max(size.width, size.height) > MAX_ROWS) return l;
+      }
+      return resized;
+    }
+    const moved = !l.repeat?.group && cross(e.clientX, e.clientY, l);
     if (moved) return moved;
-    return { ...l, x: clamp(l.x + dx, 1 - l.width, width - 1), bottom: clamp(l.bottom + dy, 1 - layerHeight(l), height - 1) };
+    return movePlacement(design, l, dx, dy);
   }
   function stop(e: PointerEvent<HTMLDivElement>, cancel = false) {
     if (pan.current?.id === e.pointerId) { pan.current = null; return; }
@@ -254,6 +294,8 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
             }}
             onPointerUp={e => stop(e)} onPointerCancel={e => stop(e, true)} onLostPointerCapture={e => stop(e, true)}>
             <Artwork design={shown} chart={chart} outline={outline} />
+            {repeatGuides && !readOnly && active?.repeat &&
+              <RepeatGuides design={shown} layer={active} view={visibleBox} unit={unit} rowHeight={rowHeight} />}
             {active && <div className={`sc-selection${layerBounds(shown, active).outside ? ' invalid' : ''}`}
               style={{ left: active.x * unit, bottom: active.bottom * rowHeight, width: active.width * unit, height: layerHeight(active) * rowHeight }}>
               {!readOnly && <span className="sc-grip" title="Drag horizontally to resize" />}
@@ -279,7 +321,7 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
     </div>;
 }
 
-export function ScarfBoard({ design, panel, selected, select, update, resize, dragged, drop, ref, readOnly, chart, startRow, single, expand, focused, folded, toggleNeck, color, openPreview, renderPreview }: Props) {
+export function ScarfBoard({ design, panel, selected, select, update, resize, dragged, drop, ref, readOnly, chart, startRow, single, expand, focused, folded, toggleNeck, color, openPreview, renderPreview, repeatGuides }: Props) {
   const panes = useRef<Partial<Record<Panel, PaneHandle | null>>>({});
   const [preview, setPreview] = useState<Layer | null>(null);
   const [sideZoom, setSideZoom] = useState<Zoom>('width');
@@ -360,7 +402,7 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
           }}>{single ? 'Show all' : '⤢'}</button>
       </div>}
       {!hidden && <Pane ref={handle => { panes.current[key] = handle; }} panel={key} design={local}
-        {...{ selected, select, resize, dragged, drop, guides, knit, compact, preview, setPreview, readOnly, chart, inspect, outline }}
+        {...{ selected, select, resize, dragged, drop, guides, knit, compact, preview, setPreview, readOnly, chart, inspect, outline, repeatGuides }}
         startRow={initialRow} zoom={fixed ?? (chart ? chartZoom : key === 'neck' ? neckZoom : sideZoom)}
         fullHeight={compact && key !== 'neck' ? Math.max(layout!.left, layout!.right) : local.height}
         sync={offset => { if (linked && compact) sync(key, offset); }}
