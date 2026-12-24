@@ -52,8 +52,8 @@ export function pdfLayout(d: Design, o: PdfOptions) {
   const paperHeight = o.landscape ? short : long;
   const pages = splitPages(d.height, continuous ? d.height : o.rows);
   const perPage = pages[0].last;
-  const margin = o.numbers === 'all' ? 37 : 25;
-  const footer = key ? 94 : margin;
+  const margin = (o.numbers === 'all' ? 37 : 25)+(d.triangle?20:0);
+  const footer = (key ? 94 : margin)+(d.triangle?30:0);
   const columnFit = (width - (o.numbers === 'none' ? 48 : 96)) / d.width;
   const rowFit = (paperHeight - margin - footer) / perPage / ratio;
   const cell = Math.min(columnFit, continuous ? 24 : Math.min(24, rowFit));

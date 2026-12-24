@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CLEAR, CODES, type Grid } from './motif';
-import { paintChart, paintLayer, type Canvas, type Design, type Layer } from './scarf';
+import { paintChart, paintLayer, type Canvas, type Design, type Layer, type Yarns } from './scarf';
 import { triangleRows } from './triangle';
 import {
   copyBox, copyKey, editStatus, inBody, moveCopy, paintCells, pickCopy, resetCopy,
@@ -44,10 +44,13 @@ export function copyLabel({row,col}:CopyId) {
   return [col && Math.abs(col)+(col<0?' left':' right'),row && Math.abs(row)+(row<0?' down':' up')].filter(Boolean).join(' · ');
 }
 
-export function useArtworkEditor(design:Design, selected:string|null, select:(id:string|null)=>void, commit:(d:Design)=>void) {
+export function useArtworkEditor(design:Design, selected:string|null, select:(id:string|null)=>void, commit:(d:Design)=>void, yarns?:Yarns) {
   const [mode,setMode] = useState<Mode>('layout');
   const [tool,setTool] = useState<Brush>('move');
-  const [color,setColor] = useState('#ffe099');
+  const [picked,setColor] = useState('#ffe099');
+  // A new stroke must not introduce a third yarn and disable the paired chart.
+  const color=yarns ? [yarns.mc,yarns.cc].find(c=>c.toUpperCase()===picked.toUpperCase()) ??
+    (design.background.toUpperCase()===yarns.mc.toUpperCase()?yarns.cc:yarns.mc) : picked;
   const [target,setTarget] = useState<CopyId>();
   const [group,setGroup] = useState(false);
   const [draft,preview] = useState<Design>();
@@ -124,7 +127,7 @@ export function useArtworkEditor(design:Design, selected:string|null, select:(id
     }
     cancel();
   }
-  return {mode,choose,tool,setTool,color,setColor,group,setGroup,current,pick,layer,box,
+  return {mode,choose,tool,setTool,color,setColor,yarns,group,setGroup,current,pick,layer,box,
     hint,setHint,status,nudge,start,draw,finish,cancel,draft:stroke.current?.base===design ? draft : undefined};
 }
 
@@ -139,7 +142,13 @@ export function EditBar({editor:e}:{editor:ArtworkEditor}) {
         {(['move','paint','erase','restore'] as const).map((tool,i)=>tool==='move' && e.mode==='chart' ? null :
           <button key={tool} aria-pressed={e.tool===tool} onClick={()=>{e.setHint('');e.setTool(tool);}}>
             {['Move','Paint','Erase','Restore'][i]}</button>)}
-        <input type="color" aria-label="Paint color" value={e.color} onChange={event=>{e.setColor(event.target.value);e.setTool('paint');}} />
+        {e.yarns ? <div className="ae-colors">{(['mc','cc'] as const).map(role=>{
+          const c=e.yarns![role];
+          return (
+          <button key={role} title={role.toUpperCase()+' '+c} aria-label={'Paint '+role.toUpperCase()}
+            aria-pressed={e.color===c} style={{background:c}} onClick={()=>{e.setColor(c);e.setTool('paint');e.setHint('');}} />);
+        })}</div>
+          : <input type="color" aria-label="Paint color" value={e.color} onChange={event=>{e.setColor(event.target.value);e.setTool('paint');}} />}
       </div>}
     {e.hint && <span className="ae-hint" role="status">{e.hint}</span>}
   </div>;
@@ -147,7 +156,7 @@ export function EditBar({editor:e}:{editor:ArtworkEditor}) {
 
 export function EditTools({design,editor:e,apply}:{design:Design;editor:ArtworkEditor;apply:(d:Design)=>void}) {
   const copy = e.mode==='copy';
-  const colors = new Set([design.background,...design.layers.flatMap(l=>(l.edited ?? l.source).palette)]);
+  const colors = new Set(e.yarns ? [e.yarns.mc,e.yarns.cc] : [design.background,...design.layers.flatMap(l=>(l.edited ?? l.source).palette)]);
   if (design.yarns) { colors.add(design.yarns.mc); colors.add(design.yarns.cc); }
   const edit = e.current && e.layer?.copyEdits?.[copyKey(e.current)];
   return <section className="ae-panel">

@@ -81,7 +81,7 @@ export default function Composer({ active, library }: Props) {
   const { cm, delta } = measures(design);
   const outside = triangle ? undefined : design.layers.find(l => l.visible && layerBounds(panelSize(design, l.section ?? 'canvas'), l).outside);
   const result = useMemo(() => {
-    if (!design.doubleKnit || design.triangle || outside) return {};
+    if (!design.doubleKnit || outside) return {};
     try { return { proof: doubleChart(design) }; }
     catch (e) { return { warning: (e as Error).message }; }
   }, [design, outside]);
@@ -90,13 +90,13 @@ export default function Composer({ active, library }: Props) {
   const outline = useMemo(() => frontOutline(design, panel), [design, panel]);
   const side = proof ? view : 'front';
   const combined = side === 'combined';
-  const displayed = combined ? { ...design, layout: undefined, layers: [] }
+  const displayed = combined ? { ...design, layout: undefined, chartEdits:undefined, layers: [] }
     : side === 'back' ? proof!.backDesign : design;
   const range = stored && knittingRange(design, stored);
   const filtered = library.items.filter(m => m.name.toLowerCase().includes(query.trim().toLowerCase()));
   const position = canvas.layers.findIndex(l => l.id === selected);
-  const editor = useArtworkEditor(design,selected,setSelected,commit);
-  const editing = triangle && editor.mode!=='layout';
+  const editor = useArtworkEditor(design,selected,setSelected,commit,yarns);
+  const editing = triangle && side==='front' && editor.mode!=='layout';
 
   function create() { setFresh(newProject('scarf')); setModal('new'); }
   function close() { setModal(null); setColorPanel(null); }
@@ -210,7 +210,7 @@ export default function Composer({ active, library }: Props) {
     if (!active) { setModal(null); return; }
     function key(e: KeyboardEvent) {
       if (e.target instanceof HTMLElement && e.target.closest('input,select,textarea,[contenteditable]')) return;
-      if (!design.triangle && e.code === 'KeyP' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat &&
+      if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat &&
           (modal === 'preview' || (!modal && !colorPanel && !document.querySelector('dialog[open]')))) {
         e.preventDefault();
         setModal(modal === 'preview' ? null : 'preview');
@@ -262,7 +262,7 @@ export default function Composer({ active, library }: Props) {
         <button className="header-link" onClick={create}>New project</button>
         <button className="header-link" onClick={() => downloadBlob(new Blob([JSON.stringify(project)], { type: 'application/json' }), fileSafeName(project.name) + '.scarf.json')}>Download JSON</button>
         {!triangle && <SendToKnit make={docs.current && !outside && !warning ? () => fromComposer(project.id,project.name,design) : null} />}
-        {!triangle && <button className="primary-button" onClick={() => setModal('pdf')} disabled={!!outside || !!warning}>Save as PDF</button>}
+        <button className="primary-button" onClick={() => setModal('pdf')} disabled={!!outside || !!warning}>Save as PDF</button>
       </div>
       <input ref={importRef} type="file" hidden accept=".json,.png" onChange={e => {
         if (e.target.files?.[0]) setModal(e.target.files[0]);
@@ -289,7 +289,7 @@ export default function Composer({ active, library }: Props) {
         onChange={e => { setView('front'); commit({ ...design, doubleKnit: e.target.checked }); }} />Double knitting</label>
       <div className="sc-dimensions">
         <strong>{knitCount(design.width,!!design.doubleKnit,true)} × {design.height} rows · {cm}</strong>
-        {triangle ? <span>Turn {triangle.turn} · Return {triangle.turn+1} · {design.triangle!.fixed} fixed</span> :
+        {triangle ? <span>Turn {triangle.turn} · Return {triangle.turn+1} · {displayed.triangle!.fixed} fixed</span> :
           <span>{design.minCm}–{design.maxCm} cm · {delta === 0 ? 'Within target' : `${Math.abs(delta)} rows ${delta > 0 ? 'over' : 'short'}`}</span>}
       </div>
       <div className="sc-group">
@@ -301,11 +301,11 @@ export default function Composer({ active, library }: Props) {
         <button aria-pressed={focused} onClick={toggleFocus}>{focused ? 'Exit focus' : 'Focus'}</button>
       </div>
     </div>
-    {design.doubleKnit && !triangle && <div className="dk-bar">
+    {design.doubleKnit && <div className="dk-bar">
       <div className="sc-group" role="group" aria-label="Double knitting view">
         {(['front', 'back', 'combined'] as const).map((key, i) =>
           <button key={key} aria-pressed={side === key} disabled={!proof && i > 0}
-            onClick={() => { setView(key); setDragged(null); }}>{['Side A', 'Side B', 'Combined chart'][i]}</button>)}
+            onClick={() => { if (editing) editor.choose('layout'); setView(key); setDragged(null); }}>{['Side A', 'Side B', 'Combined chart'][i]}</button>)}
       </div>
       <span>{combined ? 'Knitting order · Select a layer to jump to its rows.'
         : side === 'back' ? 'Back view · Select a layer to change its back design.' : 'Front view · Position and edit motifs here.'}</span>
@@ -351,10 +351,10 @@ export default function Composer({ active, library }: Props) {
           <FolderSection {...backup} /></div>
       </aside>
       <ScarfBoard key={project.id + design.id} ref={board} design={displayed}
-        editor={triangle ? editor : undefined}
+        editor={triangle && side==='front' ? editor : undefined}
         openPreview={() => setModal('preview')}
-        renderPreview={moving => triangle ? null : <DesignPreview design={moving ? withLayer(moving) : design}
-          back={moving ? undefined : proof?.backDesign} projectName={project.name} side={side}
+        renderPreview={moving => <DesignPreview design={moving ? withLayer(moving) : editor.draft ?? design}
+          back={moving || editor.draft ? undefined : proof?.backDesign} projectName={project.name} side={side}
           open={modal === 'preview'} show={() => setModal('preview')} close={close} />}
         {...{ single, focused, folded, toggleNeck, repeatGuides }} color={setColorPanel}
         expand={value => {
@@ -375,7 +375,7 @@ export default function Composer({ active, library }: Props) {
       <aside className="sc-inspector">
         <div className="motif-heading"><h2>{triangle?'Triangle Scarf':panelNames[panel]} · Layers ({canvas.layers.length})</h2>
           <button className="sc-background" onClick={() => panel === 'canvas' ? setModal('settings') : setColorPanel(panel)} title={`Side A background · ${canvas.background}`}>
-            <span className="sc-color" style={{ background: canvas.background }} />Background</button></div>
+            <span className="sc-color" style={{ background: canvas.background }} />{triangle && side==='back'?'Side A background':'Background'}</button></div>
         {triangle && <>
           <div className="clip-actions">
             <button className="motif-link" onClick={()=>setModal('settings')}>Edit shape &amp; sections</button>
@@ -383,11 +383,11 @@ export default function Composer({ active, library }: Props) {
               onClick={()=>setModal('clipping')}>Check clipping</button>
           </div>
           <p>Gold ± shaping · Green borders<br/>Blue turn · Dashed section break</p>
-          {design.doubleKnit && <p>Side A · One cell per pair. I-cord is counted separately.</p>}
+          {design.doubleKnit && <p>{combined?'Combined':side==='back'?'Side B':'Side A'} · One cell per pair. I-cord is counted separately.</p>}
         </>}
         {design.layout && <div className="sc-group sc-panel-tabs">{sectionKeys.map(key =>
           <button key={key} aria-pressed={panel === key} onClick={() => select(key, null)}>{panelNames[key]}</button>)}</div>}
-        {triangle && <EditList editor={editor} locate={(row,x)=>board.current?.jump(row,'canvas',x)} />}
+        {triangle && side==='front' && <EditList editor={editor} locate={(row,x)=>board.current?.jump(row,'canvas',x)} />}
         <div className="sc-layers" key={panel}>
           {!canvas.layers.length && <p>{side === 'front' ? 'Add a motif to start. Top layers cover the ones below.' : 'Add motifs on Side A.'}</p>}
           {canvas.layers.slice().reverse().map(l => <div className={`sc-row${l.id === selected ? ' selected' : ''}
@@ -397,13 +397,13 @@ export default function Composer({ active, library }: Props) {
               focus(l);
             }}>
               <MotifPixels grid={transformLayer(l, outline)} /><span><strong>{l.source.name}{l.edited ? ' · edited' : ''}</strong>
-                <small>{triangle?.bands.find(b=>b.id===l.bandId)?.name} {l.bottom + 1}–{l.bottom + layerHeight(l)} {l.repeat && (l.repeat.group ? '· Group' : '· Repeat')} {design.doubleKnit && !triangle && `· ${l.backMode ?? 'Standard'}`} {l.visible && !triangle && layerBounds(canvas, l).outside && '· Outside'}</small></span>
+                <small>{triangle?.bands.find(b=>b.id===l.bandId)?.name} {l.bottom + 1}–{l.bottom + layerHeight(l)} {l.repeat && (l.repeat.group ? '· Group' : '· Repeat')} {design.doubleKnit && `· ${l.backMode ?? 'Standard'}`} {l.visible && !triangle && layerBounds(canvas, l).outside && '· Outside'}</small></span>
             </button>
             <button className="motif-link" onClick={() => update({ ...l, visible: !l.visible })}>{l.visible ? 'Hide' : 'Show'}</button>
           </div>)}
         </div>
-        {design.doubleKnit && !triangle && !layer && <p>Choose a layer to set its back design. Use Readable for lettering.</p>}
-        {design.doubleKnit && !triangle && layer && yarns && <BackOptions layer={layer} range={range!} background={canvas.background} upright={single} yarns={yarns} update={update} edit={() => setModal('back')} />}
+        {design.doubleKnit && !layer && <p>Choose a layer to set its back design. Use Readable for lettering.</p>}
+        {design.doubleKnit && layer && yarns && !editing && <BackOptions layer={layer} range={range!} background={canvas.background} upright={single} yarns={yarns} update={update} edit={() => setModal('back')} />}
         {side === 'front' && layer && !editing && <>
           {triangle && <label className="sc-move">{layer.repeat?.group?'Group section':'Layer section'}
             <select value={layer.bandId ?? ''} onChange={e=>{
@@ -440,8 +440,9 @@ export default function Composer({ active, library }: Props) {
       </aside>
     </div>
     {modal==='clipping' && triangle && design.layers.some(l=>l.visible) && <ClipReview key={design.id}
-      {...{design,selected,close}} apply={d=>{commit(d);close();}}
+      {...{design,selected,close}} yarns={proof?.yarns} back={side==='back'} apply={d=>{commit(d);close();}}
       locate={item=>{
+        setView('front');
         const target=design.layers.find(l=>l.id===item.id.layerId)!;
         editor.choose(target.repeat?'copy':'layout');
         if (target.repeat) editor.pick(item.id);

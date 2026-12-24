@@ -139,7 +139,14 @@ export function newLayer(motif: Motif, x: number, bottom: number): Layer {
     turned: false, flipped: false, inverted: false, visible: true };
 }
 
+function recolorCells(cells:Cells|undefined,replace:(color:string)=>string) {
+  return cells && Object.fromEntries(Object.entries(cells).map(([key,c])=>[key,replace(c)]));
+}
+
 function recolorLayer(layer: Layer, replace: (color: string) => string): Layer {
+  if (layer.copyEdits) layer={...layer,copyEdits:Object.fromEntries(Object.entries(layer.copyEdits)
+    .map(([key,e])=>[key,{...e,cells:recolorCells(e.cells,replace)!}]))};
+  if (layer.protection?.kind==='color') layer={...layer,protection:{kind:'color',color:replace(layer.protection.color)}};
   const { width, height, rows, palette } = layer.edited ?? layer.source;
   if (layer.inverted && palette.length === 1) {
     const shown = palette[0].toUpperCase() === '#FFFFFF' ? '#000000' : '#FFFFFF';
@@ -182,7 +189,7 @@ export function changeBackground(d: Design, hex: string, match: boolean): Design
     : color.toUpperCase() === background ? before : color;
   const layers = match ? d.layers.map(l => recolorLayer(l, replace)) : d.layers;
   const yarns = d.yarns && { mc: replace(d.yarns.mc), cc: replace(d.yarns.cc) };
-  return { ...d, background, layers, yarns, layout: replaceBackgrounds(d.layout, replace) };
+  return { ...d, background, layers, yarns, chartEdits:match?recolorCells(d.chartEdits,replace):d.chartEdits, layout: replaceBackgrounds(d.layout, replace) };
 }
 
 // Editing a yarn swatch changes that yarn in the project, not its library motifs.
@@ -192,8 +199,9 @@ export function changeYarn(d: Design, yarns: Yarns, key: keyof Yarns, hex: strin
   const next = { ...yarns, [key]: after };
   if (!validYarns(next) || before === after) return d;
   if (d.background.toUpperCase() === before) return changeBackground({ ...d, yarns }, after, match);
-  const layers = match ? d.layers.map(l => recolorLayer(l, color => color.toUpperCase() === before ? after : color)) : d.layers;
-  return { ...d, yarns: next, layers, layout: replaceBackgrounds(d.layout, c => c.toUpperCase() === before ? after : c) };
+  const replace=(color:string)=>color.toUpperCase()===before?after:color;
+  const layers = match ? d.layers.map(l => recolorLayer(l, replace)) : d.layers;
+  return { ...d, yarns: next, layers, chartEdits:match?recolorCells(d.chartEdits,replace):d.chartEdits, layout: replaceBackgrounds(d.layout,replace) };
 }
 
 // Newly placed black-and-white artwork can use the project's two yarns immediately.

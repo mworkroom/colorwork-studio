@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from './MotifImport';
+import { CLEAR } from './motif';
 import { currentDesign, MAX_ROWS, type Scarf } from './scarf';
 import type { doubleChart } from './doubleKnitting';
 import { defaults, papers, pdfOptions, validPageRows, type PdfOptions } from './pdfLayout';
@@ -27,12 +28,12 @@ function canvasPainter(ctx: CanvasRenderingContext2D): Painter {
       ctx.textBaseline = 'middle';
       ctx.fillText(value, x, y);
     },
-    title(value, width) {
-      ctx.font = 'bold 10.67px Arial, "Malgun Gothic", sans-serif';
+    title(value, width, y=4) {
+      ctx.font = (y===4?'bold 10.67px':'9px')+' Arial, "Malgun Gothic", sans-serif';
       ctx.fillStyle = '#283E51';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      ctx.fillText(value, 20, 15.67, width);
+      ctx.fillText(value, 20, y+11.67, width);
     },
   };
 }
@@ -46,6 +47,7 @@ function PageMap({ doc, page, jump }: { doc: PdfDocument; page: number; jump: (p
     const image = ctx.createImageData(design.width, design.height);
     let offset = 0;
     for (const line of pixels) for (const color of line) {
+      if (color===CLEAR) { offset+=4; continue; }
       const rgb = parseInt(color.slice(1), 16);
       image.data[offset++] = rgb >> 16;
       image.data[offset++] = (rgb >> 8) & 255;

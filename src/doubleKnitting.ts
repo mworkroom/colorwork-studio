@@ -2,6 +2,8 @@ import { CLEAR, CODES, type Grid } from './motif.ts';
 import { compose, contrastYarn, layerBounds, layerHeight, outlineRows, placedRows, sectionBackground, transformLayer, transformRows, turnRows, validDesign, validYarns, type Design, type Layer, type Yarns } from './scarf.ts';
 import { panelSize, sectionKeys } from './workspace.ts';
 import { mirrorRepeat } from './placementRepeat.ts';
+import { coords, indices, type Cells, type CopyEdits } from './artworkEdits.ts';
+import { triangleRows } from './triangle.ts';
 
 // Codes index this single key on screen, in PDFs and when decoding a stitch pair.
 export const pairs = [
@@ -30,7 +32,7 @@ export function inferYarns(d: Design, front?: string[][]): Yarns {
   let contrast = '';
   // The settings dialog may contain an incomplete size or a layer beyond the edge.
   if (!front && d.layers.length && validDesign(d) &&
-      !d.layers.some(l => l.visible && layerBounds(panelSize(d, l.section ?? 'canvas'), l).outside))
+      (d.triangle || !d.layers.some(l => l.visible && layerBounds(panelSize(d, l.section ?? 'canvas'), l).outside)))
     front = compose(d);
   if (front) {
     let base = 0, other = 0;
@@ -104,28 +106,70 @@ export function backGrid(l: Layer, yarns: Yarns, background: string, upright = f
   return { rows, width: l.width, height: layerHeight(l), palette: [yarns.cc, yarns.mc] };
 }
 
+function otherYarn(color:string, yarns:Yarns) {
+  if (color.toUpperCase()===yarns.mc.toUpperCase()) return yarns.cc;
+  if (color.toUpperCase()===yarns.cc.toUpperCase()) return yarns.mc;
+  return color;
+}
+
+// A reflected lattice reverses the column index even for shifted rows.
+// Local colors follow the same orientation and yarn rule as the motif.
+function backEdits(l:Layer,yarns:Yarns) {
+  const mode=l.backMode ?? 'Standard';
+  const local=(key:string)=>{
+    if (mode!=='Standard') return key;
+    const [x,y]=indices(key);
+    return coords(l.width-1-x,y);
+  };
+  const color=(c:string)=>mode==='Standard' || mode==='Readable' ? otherYarn(c,yarns) : c;
+  const p=l.protection;
+  const protection=p?.kind==='area' ? {...p,cells:p.cells.map(local)}
+    : p?.kind==='color' ? {...p,color:color(p.color)} : p;
+  if (!l.copyEdits) return {protection};
+  const copyEdits:CopyEdits={};
+  for (const [key,edit] of Object.entries(l.copyEdits)) {
+    const [row,col]=indices(key);
+    const cells:Cells={};
+    // A custom drawing is independent, but its tile still moves with Side A.
+    if (mode!=='Custom') for (const [k,c] of Object.entries(edit.cells)) cells[local(k)]=color(c);
+    copyEdits[coords(row,-col)]={dx:-edit.dx,dy:edit.dy,cells};
+  }
+  return {copyEdits,protection};
+}
+
 function backLayer(d: Design, l: Layer, yarns: Yarns): Layer {
   if (!l.visible) return l;
   const size = panelSize(d, l.section ?? 'canvas');
   const edited = backGrid(l, yarns, sectionBackground(d, l.section));
   const neck = l.section === 'neck';
   return { ...l, edited, quarter: false, rotatedSize: undefined, turned: false, flipped: false, inverted: false,
+    ...(d.triangle && {...backEdits(l,yarns),backMode:undefined}),
     ...(l.repeat && { repeat: mirrorRepeat(l.repeat, neck) }),
     x: neck ? l.x : size.width - l.x - l.width,
     bottom: neck ? size.height - l.bottom - edited.height : l.bottom };
 }
 
-export function doubleChart(d: Design, override?: Yarns) {
-  const front = compose({ ...d, doubleKnit: true, yarns: override ?? d.yarns });
-  const yarns = override ?? d.yarns ?? inferYarns(d, front);
+export function reverseDesign(d:Design,yarns:Yarns):Design {
   if (!validYarns(yarns)) throw new Error('Choose two distinct yarn colors.');
   const opposite = (color: string) => yarnCode(color, yarns, 'Background') === '0' ? yarns.mc : yarns.cc;
   const background = opposite(d.background);
   const layout = d.layout && { ...d.layout, backgrounds: Object.fromEntries(
     sectionKeys.map(key => [key, opposite(sectionBackground(d, key))])) };
   // Back layers already contain their finished pixels. Do not apply front effects again.
-  const backDesign: Design = { ...d, doubleKnit: false, background, layout, layers: d.layers.map(l => backLayer(d, l, yarns)) };
+  const triangle:Design['triangle']=d.triangle && {...d.triangle,fixed:d.triangle.fixed==='right'?'left':'right'};
+  // Fixed edits use distance from the fixed edge, so their keys do not move.
+  const chartEdits=d.chartEdits && Object.fromEntries(Object.entries(d.chartEdits).map(([k,c])=>[k,otherYarn(c,yarns)]));
+  return { ...d, doubleKnit: !!triangle, background, layout, triangle, chartEdits,
+    layers: d.layers.map(l => backLayer(d, l, yarns)) };
+}
+
+export function doubleChart(d: Design, override?: Yarns) {
+  const front = compose({ ...d, doubleKnit: true, yarns: override ?? d.yarns });
+  const yarns = override ?? d.yarns ?? inferYarns(d, front);
+  const backDesign=reverseDesign(d,yarns);
+  const {layout}=backDesign;
   const back = compose(backDesign);
+  const limits=d.triangle && triangleRows(d.triangle,d.gauge);
   const counts = [0, 0, 0, 0];
   const rows = front.map((line, r) => {
     const n = d.height - r;
@@ -135,12 +179,14 @@ export function doubleChart(d: Design, override?: Yarns) {
     const reverse = layout?.swapFaces?.[section];
     const [faceA, faceB] = reverse ? [back[r], line] : [line, back[r]];
     let row = '';
+    const bounds=limits?.[n-1];
     for (let x = 0; x < d.width; x++) {
+      if (bounds && (x<bounds.left || x>=bounds.right)) { row+=CLEAR; continue; }
       const a = yarnCode(faceA[x], yarns, 'Front');
       // Both faces are viewed from outside. Pair physical stitches only here.
       const b = yarnCode(faceB[d.width - 1 - x], yarns, 'Back');
       const index = a === '1' ? (b === '0' ? 0 : 3) : (b === '1' ? 1 : 2);
-      counts[index]++;
+      if (!bounds || (x>=bounds.from && x<bounds.to)) counts[index]++;
       row += index;
     }
     return row;

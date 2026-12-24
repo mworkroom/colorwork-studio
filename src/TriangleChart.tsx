@@ -47,12 +47,14 @@ export function SectionLines({design}: {design:Canvas}) {
   </div>;
 }
 
-export function RowDetails({design,active,index}: {design:Design; active?:Layer; index:number}) {
+export function RowDetails({design,active,index,detail,mirrored}: {design:Design; active?:Layer; index:number; detail?:string; mirrored?:boolean}) {
   const t = design.triangle!;
   const rows = useMemo(()=>triangleRows(t,design.gauge),[t,design.gauge]);
   const r = rows[Math.max(0,Math.min(index-1,rows.length-1))];
   const band = bandRanges(t,design.height).find(b=>b.first<=r.row && b.last>=r.row)!;
   const unit = design.doubleKnit?'pairs':'sts';
+  const column=(start:number,end:number)=>mirrored?start+1:design.width-end+1;
+  const change=column(r.change,r.change+Math.abs(r.delta));
   let full=0, partial=0;
   const repeats = active?.repeat && inBand(design,active,r.row-1);
   if (repeats) {
@@ -65,9 +67,10 @@ export function RowDetails({design,active,index}: {design:Design; active?:Layer;
   }
   return <div className="tri-readout" aria-live="polite">
     <strong>Row {r.row} · {band.name} {r.row-band.bottom}</strong>
+    {detail && <strong>{detail}</strong>}
     <span>{r.before} {r.delta ? (r.delta>0?'+ ':'− ')+Math.abs(r.delta) : 'plain'} → {r.after} {unit}</span>
-    <span>Body {r.body}{r.body>0 && ' (cols '+(design.width-r.to+1)+'–'+(design.width-r.from)+')'}</span>
-    {!!r.delta && <span>Change {design.width-r.change-Math.abs(r.delta)+1}{Math.abs(r.delta)>1?'–'+(design.width-r.change):''}</span>}
+    <span>Body {r.body}{r.body>0 && ' (cols '+column(r.from,r.to)+'–'+(column(r.from,r.to)+r.body-1)+')'}</span>
+    {!!r.delta && <span>Change {change}{Math.abs(r.delta)>1?'–'+(change+Math.abs(r.delta)-1):''}</span>}
     <span>Border {r.border} · I-cord +{r.cord} sts</span>
     {repeats && <span>{full} full · {partial} partial</span>}
   </div>;

@@ -3,11 +3,12 @@ import { Dialog } from './MotifImport';
 import { copyLabel } from './ArtworkEditor';
 import { coords, type Protection } from './artworkEdits';
 import { adjust, cellColor, checkClipping, initialAdjustment, type Adjustment, type ClipItem, type ClipReport } from './clipCheck';
-import { transformLayer, frontOutline, type Design, type Layer } from './scarf';
+import { transformLayer, frontOutline, type Design, type Layer, type Yarns } from './scarf';
+import { reverseDesign } from './doubleKnitting';
 import { triangleSize } from './triangle';
 import './clipReview.css';
 
-type Props = {design:Design; selected:string|null; close:()=>void; apply:(d:Design)=>void; locate:(item:ClipItem)=>void};
+type Props = {design:Design; selected:string|null; close:()=>void; apply:(d:Design)=>void; locate:(item:ClipItem)=>void; yarns?:Yarns; back:boolean};
 const same = (a:Adjustment,b:Adjustment)=>a.start===b.start && a.dx===b.dx && a.dy===b.dy && a.gapX===b.gapX && a.gapY===b.gapY;
 const signed = (n:number)=>n>0?'+'+n:String(n);
 
@@ -111,10 +112,11 @@ function Field({label,value,onChange,min=-4096,max=4096}:{label:string;value:num
     onChange={e=>onChange(e.target.valueAsNumber)} /></label>;
 }
 
-function sample(d:Design,l:Layer,a:Adjustment,base:ClipReport) {
+function sample(d:Design,l:Layer,a:Adjustment,base:ClipReport,yarns?:Yarns) {
   try {
     const design=adjust(d,l.id,a);
-    return {design,report:checkClipping(design,l.id,base)};
+    const face=yarns?reverseDesign(design,yarns):design;
+    return {design,face,report:checkClipping(face,l.id,base)};
   } catch(error) {return {error:(error as Error).message};}
 }
 
@@ -156,7 +158,9 @@ function Issues({design,report,locate,original}:{design:Design;report:ClipReport
   </section>;
 }
 
-export function ClipReview({design,selected,apply,close,locate}:Props) {
+export function ClipReview({design,selected,apply,close,locate,yarns,back}:Props) {
+  const [inspectBack,setBack]=useState(back);
+  const reverse=inspectBack?yarns:undefined;
   const visible=design.layers.filter(l=>l.visible);
   const [id,setId]=useState(()=>visible.find(l=>l.id===selected)?.id ?? visible[visible.length-1].id);
   const [source,setSource]=useState(design);
@@ -165,17 +169,18 @@ export function ClipReview({design,selected,apply,close,locate}:Props) {
   const [checked,setChecked]=useState<Record<string,ReturnType<typeof totals>>>({});
   const t=design.triangle!;
   const original=same(choice,initialAdjustment(source,layer));
-  const base=useMemo(()=>checkClipping(source,id),[source,id]);
-  const current=useMemo(()=>original?{design:source,report:base}:sample(source,layer,choice,base),[source,layer,choice,base,original]);
+  const face=useMemo(()=>reverse?reverseDesign(source,reverse):source,[source,reverse]);
+  const base=useMemo(()=>checkClipping(face,id),[face,id]);
+  const current=useMemo(()=>original?{design:source,face,report:base}:sample(source,layer,choice,base,reverse),[source,layer,choice,base,original,face,reverse]);
   const automatic=source.width*source.height*visible.length<140000;
   const list=useMemo(()=>{
     return options(source,layer).map(({label,a},i)=>{
       if (!i) return {label,a,stats:base};
       if (!automatic) return {label,a};
-      const r=sample(source,layer,a,base).report;
+      const r=sample(source,layer,a,base,reverse).report;
       return {label,a,stats:r && totals(r),invalid:!r};
     });
-  },[source,layer,base,automatic]);
+  },[source,layer,base,automatic,reverse]);
   function select(next:Adjustment) {
     if (!automatic && current.report) {
       const previous=list.find(v=>same(choice,v.a));
@@ -191,7 +196,11 @@ export function ClipReview({design,selected,apply,close,locate}:Props) {
   return <Dialog title="Check clipping" close={close}>
     <div className="clip-body">
       <section className="clip-controls">
-        <h3>Protection</h3>
+        {yarns && <div role="group" aria-label="Inspect clipping on" className="sc-group">
+          {[false,true].map(b=><button key={String(b)} aria-pressed={inspectBack===b}
+            onClick={()=>{setBack(b);setChecked({});}}>Side {b?'B':'A'}</button>)}
+        </div>}
+        <h3>{yarns?'Side A protection':'Protection'}</h3>
         <label>Layer<select value={id} onChange={e=>{
           const next=source.layers.find(l=>l.id===e.target.value)!;
           setId(next.id);setChecked({});setChoice(initialAdjustment(source,next));
@@ -200,7 +209,7 @@ export function ClipReview({design,selected,apply,close,locate}:Props) {
           setChecked({});
           setSource({...source,layers:source.layers.map(l=>l===layer?{...l,protection}:l)});
         }} />
-        <h3>Custom placement</h3>
+        <h3>{yarns?'Side A placement':'Custom placement'}</h3>
         <Field label="Start count" min={1} max={256} value={choice.start} onChange={start=>patch({start})} />
         <div className="clip-pair">
           <Field label="Right (+)" value={choice.dx} onChange={dx=>patch({dx})} />
@@ -208,7 +217,7 @@ export function ClipReview({design,selected,apply,close,locate}:Props) {
           {layer.repeat && layer.repeat.axis!=='vertical' && <Field label="Column gap" min={0} max={8192} value={choice.gapX} onChange={gapX=>patch({gapX})} />}
           {layer.repeat && layer.repeat.axis!=='horizontal' && <Field label="Row gap" min={0} max={8192} value={choice.gapY} onChange={gapY=>patch({gapY})} />}
         </div>
-        <p>Offsets and spacing affect {layer.repeat?.group?'the entire group':'this layer'}. Negative values move left or down.</p>
+        <p>Offsets and spacing affect {layer.repeat?.group?'the entire group':'this layer'}. Negative values move left or down.{reverse && ' Zoom & edit opens the matching copy on Side A.'}</p>
       </section>
       <section className="clip-compare">
         <div className="motif-heading"><h3>Compare placements</h3><span>{locked}</span></div>
@@ -229,10 +238,11 @@ export function ClipReview({design,selected,apply,close,locate}:Props) {
           <span>{size.width} {design.doubleKnit?'pairs':'sts'} ({signed(size.width-design.width)}) × {size.height} rows ({signed(size.height-design.height)})</span>
           <span>{size.peakCm.toFixed(1)} × {size.length.toFixed(1)} cm · Turn after {size.turn}</span>
         </div> : <p role="alert" className="error-text">{current.error}</p>}
-        <p>Cut counts cells beyond the shape or section across all visible layers. Reserved counts shaping and border cells separately. Margin is the nearest protected cell on this layer from the {t.fixed} edge.</p>
+        <p>{reverse && 'Side B results. Moving right on A moves left on B. '}Cut counts cells beyond the shape or section across all visible layers. Reserved counts shaping and border cells separately. Margin is the nearest protected cell on this layer from the {face.triangle!.fixed} edge.</p>
       </section>
-      {chosen && current.report && <Issues key={[id,choice.start,choice.dx,choice.dy,choice.gapX,choice.gapY].join(':')}
-        design={chosen} report={current.report} locate={locate} original={original && !changes} />}
+      {current.face && current.report && <Issues key={[id,inspectBack,choice.start,choice.dx,choice.dy,choice.gapX,choice.gapY].join(':')}
+        design={current.face} report={current.report} locate={item=>locate(reverse?
+          {...item,id:{...item.id,col:-item.id.col},focusX:design.width-1-item.focusX}:item)} original={original && !changes} />}
     </div>
     <footer className="clip-footer">
       {changes && <span>Protection changes pending</span>}

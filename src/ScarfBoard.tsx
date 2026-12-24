@@ -4,11 +4,11 @@ import { labelIndices } from './chartGuides';
 import { MotifPixels } from './MotifCanvas';
 import { frontOutline, hitLayer, layerBounds, layerHeight, maxLayerWidth, MAX_ROWS, panelCanvas, repeatedGrid, transformLayer, turnPlacement, turnRows, type Canvas, type Design, type Layer } from './scarf';
 import { panelNames, rowRange, type Panel, type Section } from './workspace';
-import type { Grid, Motif } from './motif';
+import { CLEAR, type Grid, type Motif } from './motif';
 import { instructions } from './doubleKnitting';
 import { placements, type PlacementBox } from './placementRepeat';
 import { editPlacement, extent, members, movePlacement, unitBox } from './repeatEditing';
-import { bandRange, type Mask } from './triangle';
+import { bandRange, triangleRows, type Mask } from './triangle';
 import { RowDetails, SectionLines, TriangleMask } from './TriangleChart';
 import { EditBar, EditPixels, type ArtworkEditor } from './ArtworkEditor';
 
@@ -101,7 +101,7 @@ function RepeatGuides({ design, layer, view, unit, rowHeight }: {
 function Pane({ design, panel, selected, select, update, resize, dragged, drop, ref, zoom, knit, guides, readOnly, chart, inspect, startRow, outline,
   compact, fullHeight, sync, cross, preview, setPreview, repeatGuides, mask, inspectRow, editor }: PaneProps) {
   const editing = editor && editor.mode!=='layout' ? editor : undefined;
-  const pointer = useRef<number | null>(null);
+  const pointer = useRef<{id:number;left:number;top:number;unit:number;rowHeight:number} | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const scrollRow = useRef(startRow ?? 1);
@@ -139,7 +139,8 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
     }
   }
   const active = shown.layers.find(l => l.id === selected && l.visible);
-  const cols = useMemo(() => Array.from({ length: width }, (_, i) => width - i), [width]);
+  const mirrored=!!design.triangle && readOnly && !chart;
+  const cols = useMemo(() => Array.from({ length: width }, (_, i) => mirrored?i+1:width-i), [width,mirrored]);
   const rows = useMemo(() => Array.from({ length: height }, (_, i) => height - i), [height]);
   const fontSize = Math.min(16, Math.max(12, unit * .68));
   const spacing = Math.ceil((String(width).length * fontSize * .58 + 2) / unit);
@@ -239,15 +240,20 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
     const box = sheet.current!.getBoundingClientRect();
     const x = Math.floor((e.clientX - box.left) / unit);
     const y = Math.floor((e.clientY - box.top) / rowHeight);
+    if (design.triangle) inspectRow(height-y);
     if (chart) {
       const code = chart.rows[y]?.[x];
-      if (code) inspect(`Row ${height-y} · Stitch ${width-x} · A ${instructions(+code, 'A')} · B ${instructions(+code, 'B')}`);
+      const r=design.triangle && triangleRows(design.triangle,design.gauge)[height-y-1];
+      if (!code || code===CLEAR) inspect('No Stitch');
+      else if (r && (x<r.from || x>=r.to)) inspect(x>=r.change && x<r.change+Math.abs(r.delta)?'Shaping':'Border');
+      else inspect((r?'Pair':`Row ${height-y} · Stitch`)+` ${width-x} · A ${instructions(+code, 'A')} · B ${instructions(+code, 'B')}`);
       return;
     }
-    if (design.triangle) inspectRow(height-y);
     if (editing) {
       e.preventDefault();
-      pointer.current = e.pointerId;
+      // Selecting a copy can wrap the row readout and recenter the board.
+      // Keep the original grid under the pointer for the entire stroke.
+      pointer.current = {id:e.pointerId,left:box.left,top:box.top,unit,rowHeight};
       e.currentTarget.setPointerCapture(e.pointerId);
       editing.start({x,bottom:height-y-1},mask==='full');
       return;
@@ -285,14 +291,14 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
     return movePlacement(design, l, dx, dy);
   }
   function cellAt(e:PointerEvent<HTMLDivElement>) {
-    const rect = sheet.current!.getBoundingClientRect();
-    return {x:clamp(Math.floor((e.clientX-rect.left)/unit),0,width-1),
-      bottom:clamp(height-1-Math.floor((e.clientY-rect.top)/rowHeight),0,height-1)};
+    const origin=pointer.current!;
+    return {x:clamp(Math.floor((e.clientX-origin.left)/origin.unit),0,width-1),
+      bottom:clamp(height-1-Math.floor((e.clientY-origin.top)/origin.rowHeight),0,height-1)};
   }
   function stop(e: PointerEvent<HTMLDivElement>, cancel = false) {
-    if (pointer.current===e.pointerId) {
-      pointer.current=null;
+    if (pointer.current?.id===e.pointerId) {
       if (cancel) editing?.cancel(); else editing?.finish(cellAt(e));
+      pointer.current=null;
       return;
     }
     if (pan.current?.id === e.pointerId) { pan.current = null; return; }
@@ -324,7 +330,7 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
         <div className="sc-paper" style={{ width: w + left * 2, height: h + top * 2 }}>
           <div className="sc-sheet" ref={sheet} style={{ left, top, width: w, height: h, cursor:editing && editing.tool!=='move'?'crosshair':undefined }}
             onPointerDown={begin} onPointerMove={e => {
-              if (pointer.current===e.pointerId) { editing?.draw(cellAt(e)); return; }
+              if (pointer.current?.id===e.pointerId) { editing?.draw(cellAt(e)); return; }
               const p = pan.current;
               if (p && p.id === e.pointerId) viewport.current?.scrollTo(p.x - e.clientX, p.y - e.clientY);
               else if (start.current) setPreview(motion(e));
@@ -345,7 +351,7 @@ function Pane({ design, panel, selected, select, update, resize, dragged, drop, 
           </div>
           {guides && <svg className="motif-overlay" width="100%" height="100%" aria-hidden="true">
             <ChartGuides colNumbers={cols} rowNumbers={rows} unit={unit} rowHeight={rowHeight} left={left} top={top}
-              alternateRows={alternateRows}
+              alternateRows={alternateRows} mirrored={mirrored}
               fontSize={fontSize} lanes={lanes} grid={Math.min(unit, rowHeight) >= 4} shownRows={shownRows} shownCols={shownCols} />
           </svg>}
           {design.triangle && <div className="tri-overlay" style={{left,top,width:w,height:h}}>
@@ -368,7 +374,8 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
   const panes = useRef<Partial<Record<Panel, PaneHandle | null>>>({});
   const [preview, setPreview] = useState<Layer | null>(null);
   const [sideZoom, setSideZoom] = useState<Zoom>(design.triangle?'full':'width');
-  const [mask,setMask] = useState<Mask>('gray');
+  const [display,setMask] = useState<Mask>('gray');
+  const mask = chart && display==='full' ? 'gray' : display;
   const [row,inspectRow] = useState(1);
   const [neckZoom, setNeckZoom] = useState<Zoom>('full');
   const [chartZoom, setChartZoom] = useState<Zoom>('width');
@@ -392,7 +399,7 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
   const [location,locate] = useState<Point>();
   const [inspected, inspect] = useState('');
   useLayoutEffect(() => { inspect(''); }, [chart]);
-  useLayoutEffect(() => { setGo(''); }, [panel, !!chart, single]);
+  useLayoutEffect(() => { setGo(''); }, [panel, !!chart && !design.triangle, single]);
   const { layout } = design;
   const compact = !!layout && !single;
   const panels: Panel[] = compact ? focused ? ['left', 'right'] : ['neck', 'left', 'right'] : [panel];
@@ -405,7 +412,9 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
   useImperativeHandle(ref, () => ({
     inspectCopy(row,x) {
       const at = clamp(row,1,design.height);
-      chooseZoom(Math.max(22,panes.current.canvas?.unit ?? 1));
+      const unit=Math.max(22,panes.current.canvas?.unit ?? 1);
+      if (chart && design.triangle) setSideZoom(unit);
+      chooseZoom(unit);
       setMask('full');
       inspectRow(at);
       setGo(String(at));
@@ -435,7 +444,7 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
     // On returning from the print view, reopen the selected motif at its local row.
     const follow = key === panel || (compact && linked && key !== 'neck' && panel !== 'neck');
     const initialRow = active && follow ? active.bottom + layerHeight(active) / 2 : startRow;
-    return <section key={chart ? 'combined' : key === 'neck' && single ? 'upright' : key} data-panel={key} className={`sc-pane${key === panel ? ' current' : ''}`}
+    return <section key={chart && !design.triangle ? 'combined' : key === 'neck' && single ? 'upright' : key} data-panel={key} className={`sc-pane${key === panel ? ' current' : ''}`}
       onPointerDownCapture={e => { if (panel !== key && !(e.target as Element).closest('button')) select(key, null); }}>
       {range && <div className="sc-pane-head">
         <button className="sc-activate" aria-label={`Edit ${panelNames[key]}`} aria-pressed={panel === key}
@@ -491,25 +500,25 @@ export function ScarfBoard({ design, panel, selected, select, update, resize, dr
       }} />Sync scroll</label>}
       {design.triangle && <select aria-label="No Stitch display" value={mask} onChange={e=>setMask(e.target.value as Mask)}>
         <option value="gray">No Stitch · Gray</option><option value="hide">Hide No Stitch</option>
-        <option value="full">Full pattern</option>
+        {!chart && <option value="full">Full pattern</option>}
       </select>}
       <div className="sc-group">
         <button aria-pressed={guides} onClick={() => setGuides(!guides)}>Grid</button>
         <button aria-pressed={knit} onClick={() => setKnit(!knit)}>Knit ratio</button>
-        {!design.triangle && <button className="image-open" onClick={openPreview} title="Preview design and export PNG (P)" aria-keyshortcuts="P">
+        <button className="image-open" onClick={openPreview} title="Preview design and export PNG (P)" aria-keyshortcuts="P">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>
           </svg>Preview
-        </button>}
+        </button>
       </div>
     </div>
     {editor && <EditBar editor={editor} />}
     <div className={compact ? folded ? 'sc-panels folded' : 'sc-panels' : 'sc-single'}>{panels.map(renderPane)}</div>
     <div className="sc-board-bar sc-bottom">
-      {design.triangle ? <RowDetails design={design} active={active} index={row} /> : <span aria-live="polite">{layout && <strong>{panelNames[panel]} · </strong>}
+      {design.triangle ? <RowDetails design={design} active={active} index={row} mirrored={readOnly && !chart} detail={chart?inspected:undefined} /> : <span aria-live="polite">{layout && <strong>{panelNames[panel]} · </strong>}
         {active ? `Rows ${active.bottom + 1}–${active.bottom + layerHeight(active)} · ${active.width} × ${layerHeight(active)}`
           : chart ? inspected || 'Click a pair for both knitting instructions' : readOnly ? 'Select a motif to edit its back' : 'Drop a motif or click to add'}</span>}
-      <form onSubmit={e => { e.preventDefault(); if (go) { panes.current[panel]?.jump(+go); inspectRow(+go); } }}>
+      <form onSubmit={e => { e.preventDefault(); if (go) { panes.current[panel]?.jump(+go); inspectRow(+go); inspect(''); } }}>
         <input type="number" aria-label="Go to row" placeholder="Row" min={1} max={canvas.height} value={go} onChange={e => setGo(e.target.value)} />
         <button>Go</button>
       </form>

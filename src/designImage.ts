@@ -1,5 +1,6 @@
 import { composePanel, type Design } from './scarf.ts';
 import { assemble, type Panel } from './workspace.ts';
+import { CLEAR } from './motif.ts';
 
 export type ImageView = 'worn' | 'flat';
 export type ImageFace = 'front' | 'back' | 'both';
@@ -77,6 +78,7 @@ export function paintDesign(canvas: HTMLCanvasElement, plan: ImagePlan, scale: n
     const data = sourceCtx.createImageData(source.width, source.height);
     let i = 0;
     for (const row of pixels) for (const hex of row) {
+      if (hex===CLEAR) { i+=4; continue; }
       const color = parseInt(hex.slice(1), 16);
       data.data[i++] = color >> 16;
       data.data[i++] = (color >> 8) & 255;

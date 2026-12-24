@@ -90,7 +90,7 @@ export function Settings({ creating, project, design, close, apply }: Modal & {
   function set(next: Design) {
     const { yarns } = changeBackground(next, base.background, false);
     const layout = next.layout && { ...next.layout, backgrounds: base.layout?.backgrounds };
-    setBase({ ...next, layout, yarns, layers: base.layers, background: base.background });
+    setBase({ ...next, layout, yarns, layers: base.layers, chartEdits:base.chartEdits, background: base.background });
   }
   const [linked, link] = useState(design.layout?.matchSides ?? false);
   const [cm, setCm] = useState(false);

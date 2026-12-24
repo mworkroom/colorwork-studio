@@ -4,11 +4,11 @@ import { isTenMark } from './chartGuides';
 type Props = {
   colNumbers: number[]; rowNumbers: number[]; unit: number; rowHeight?: number;
   left: number; top: number; fontSize: number; lanes: number; grid: boolean;
-  shownRows?: Set<number>; shownCols?: Set<number>; alternateRows?: boolean;
+  shownRows?: Set<number>; shownCols?: Set<number>; alternateRows?: boolean; mirrored?:boolean;
 };
 
 export const ChartGuides = memo(function ChartGuides({
-  colNumbers, rowNumbers, unit, rowHeight = unit, left, top, fontSize, lanes, grid, shownRows, shownCols, alternateRows,
+  colNumbers, rowNumbers, unit, rowHeight = unit, left, top, fontSize, lanes, grid, shownRows, shownCols, alternateRows, mirrored,
 }: Props) {
   const right = left + unit * colNumbers.length;
   const bottom = top + rowHeight * rowNumbers.length;
@@ -16,9 +16,10 @@ export const ChartGuides = memo(function ChartGuides({
   return <g className="chart-guides" fontSize={fontSize} dominantBaseline="central" pointerEvents="none">
     {colNumbers.map((number, c) => {
       const x = left + c * unit;
+      const edge=mirrored?x+unit:x;
       const offset = 8 + fontSize / 2 + ((colNumbers.length - 1 - c) % lanes) * laneHeight;
       return <g key={c} className={isTenMark(number) ? 'ten-mark' : undefined} textAnchor="middle">
-        {grid && <line x1={x} x2={x} y1={top} y2={bottom} />}
+        {grid && <line x1={edge} x2={edge} y1={top} y2={bottom} />}
         {(!shownCols || shownCols.has(c)) && <text x={x + unit / 2} y={top - offset}>{number}</text>}
         {(!shownCols || shownCols.has(c)) && <text x={x + unit / 2} y={bottom + offset}>{number}</text>}
       </g>;
@@ -32,6 +33,6 @@ export const ChartGuides = memo(function ChartGuides({
         {visible && (!alternateRows || number % 2 === 1) && <text x={right + 9} y={y + rowHeight / 2}>{number}</text>}
       </g>;
     })}
-    {grid && <path d={`M${right} ${top} V${bottom} H${left}`} fill="none" />}
+    {grid && <path d={`M${mirrored?left:right} ${top} V${bottom} H${mirrored?right:left}`} fill="none" />}
   </g>;
 });

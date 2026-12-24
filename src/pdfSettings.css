@@ -23,7 +23,7 @@
 @media(max-width:960px){.pdf-map{display:none}}
 .pdf-scroll>div{margin:auto;background:white;box-shadow:0 1px 6px #142b4126}
 .pdf-scroll canvas{display:block;width:100%;position:sticky;top:0}
-.pdf-caption{color:#3c5368;font-size:14px;text-align:center;padding:10px}
+.pdf-caption{color:#3c5368;font-size:14px;text-align:center;padding:10px;overflow-wrap:anywhere;max-height:90px;overflow:auto}
 .composer .motif-dialog>.pdf-footer{margin:0}
 .composer .pdf-footer span.error-text{color:#a62a1c;overflow-wrap:anywhere}
 @media(max-width:760px){

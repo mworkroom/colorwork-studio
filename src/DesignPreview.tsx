@@ -57,11 +57,12 @@ export function DesignPreview({ design, back, projectName, side, open, show, clo
 
   const scales = plan ? imageScales(plan) : [];
   const scale = scales.filter(s => s <= size).at(-1) ?? scales[0];
-  const separated = view === 'worn' || face === 'both';
+  const separated = !!design.triangle || view === 'worn' || face === 'both';
   const background = separated ? mat : 'transparent';
   const label = [design.name, design.layout && views[view], design.doubleKnit && (face === 'both' ? 'Side A and Side B' : faces[face])].filter(Boolean).join(' · ');
   const note = [
     face === 'both' && 'Side A on the left, Side B on the right.',
+    design.triangle && 'Finished shape without chart symbols or separate I-cord.',
     view === 'flat' && design.doubleKnit && Object.values(design.layout?.swapFaces ?? {}).some(Boolean)
       && 'Flat includes the face swaps from Output sides.',
   ].filter(Boolean).join(' ');
