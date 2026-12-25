@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { ChartGuides } from './GuideLayer';
 import { labelIndices } from './chartGuides';
 import { axisNumbers } from './model';
@@ -34,12 +34,13 @@ export function MotifPixels({ grid, background }: { grid: Grid; background?: str
 }
 
 type Props = {
+  actions?: ReactNode;
   grid: Grid; tool: Tool; code: string; ratio: number; guides: boolean; background?: string;
   selection: Area | null; select: (a: Area | null) => void; change: (rows: string[]) => void;
 };
 type Drag = { id: number; start: Point; last: Point; rows: string[]; moving: Area | null; original: Area | null };
 
-export function MotifCanvas({ grid, tool, code, ratio, guides, selection, select, change, background }: Props) {
+export function MotifCanvas({ grid, tool, code, ratio, guides, selection, select, change, background, actions }: Props) {
   const { width, height, rows } = grid;
   const panel = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -143,6 +144,7 @@ export function MotifCanvas({ grid, tool, code, ratio, guides, selection, select
     </div>
     <div className="motif-footer">
       <span>{cursor ? `Stitch ${width - cursor.x} · Row ${height - cursor.y}` : `${width} × ${height} · ${(width * height).toLocaleString('en-US')} cells`}</span>
+      {actions}
       <div className="motif-zoom">
         <button aria-label="Zoom out" disabled={unit <= 1} onClick={() => setZoom(Math.max(1, Math.floor(unit / 1.25)))}>−</button>
         <span>{unit} px</span>

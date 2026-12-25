@@ -25,6 +25,48 @@ export function blankGrid(width: number, height: number): Grid {
   return { width, height, palette: ['#000000', '#FFFFFF'], rows: Array(height).fill(CLEAR.repeat(width)) };
 }
 
+export type CanvasEdges = Record<'top' | 'left' | 'right' | 'bottom', number>;
+
+// Negative offsets crop the original edges. Count each lost cell once, even at corners.
+export function resizeCanvas(motif: Motif, edges: CanvasEdges) {
+  const { left, right, top, bottom } = edges;
+  const width = motif.width + left + right, height = motif.height + top + bottom;
+  if (!validSize(width, height) || !Object.values(edges).every(Number.isInteger) ||
+      left < -motif.width || right < -motif.width || top < -motif.height || bottom < -motif.height) return null;
+  const blank = CLEAR.repeat(width);
+  const rows = Array<string>(height).fill(blank);
+  let removed = 0;
+  for (let y = 0; y < motif.height; y++) {
+    const line = motif.rows[y], dest = y + top;
+    const keep = dest >= 0 && dest < height;
+    for (let x = 0; x < line.length; x++) {
+      if (line[x] !== CLEAR && (!keep || x + left < 0 || x + left >= width)) removed++;
+    }
+    if (keep) {
+      const middle = line.slice(Math.max(0, -left), Math.min(motif.width, width - left));
+      rows[dest] = blank.slice(0, Math.max(0, left)) + middle + blank.slice(0, Math.max(0, right));
+    }
+  }
+  return { motif: { ...motif, width, height, rows }, removed };
+}
+
+export function transparentEdges(rows: string[]): CanvasEdges | null {
+  let left = rows[0].length, right = -1, top = rows.length, bottom = -1;
+  rows.forEach((row, y) => {
+    const start = row.search(/[^.]/);
+    if (start < 0) return;
+    top = Math.min(top, y);
+    bottom = y;
+    left = Math.min(left, start);
+    let end = row.length - 1;
+    while (row[end] === CLEAR) end--;
+    right = Math.max(right, end);
+  });
+  if (right < 0) return null;
+  const edges = { left: -left, top: -top, right: right + 1 - rows[0].length, bottom: bottom + 1 - rows.length };
+  return Object.values(edges).some(Boolean) ? edges : null;
+}
+
 export function createMotif(grid: Grid, name: string, gauge = defaultGauge): Motif {
   return {
     format: 'colorwork-motif', version: 1, id: crypto.randomUUID(), name: name.trim() || 'Untitled motif',

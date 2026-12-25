@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StudioHeader } from './StudioHeader';
 import { SendToKnit } from './SendToKnit';
 import { fromMotif } from './knit';
 import { MotifLibrary } from './MotifLibrary';
 import { downloadBlob, fileSafeName } from './storage';
-import { CLEAR, CODES, clampArea, colorCounts, copyArea, flipPixels, place, validGauge, type Area, type Gauge, type Motif } from './motif';
+import { CLEAR, CODES, clampArea, colorCounts, copyArea, flipPixels, place, resizeCanvas, transparentEdges, validGauge, type Area, type Gauge, type Motif } from './motif';
+import { CanvasSize } from './CanvasSize';
 import { useMotifFolder, useMotifs } from './motifStorage';
 import { MotifCanvas, tools, type Tool } from './MotifCanvas';
 import { Dialog, GaugeFields, MotifImport } from './MotifImport';
@@ -95,9 +96,11 @@ function PreviewColor({ enabled, color, update }: { enabled: boolean; color: str
   </div>;
 }
 
+type HistoryEntry = { motif: Motif; canvasLoss?: number };
+
 export function Editor({ motif, save, active, status, failed, backup, showBackup, placement = false, yarns = false }: {
   yarns?: boolean; showBackup?: () => void;
-  motif: Motif; save: (m: Motif) => void; active: boolean; status?: string; failed?: boolean; backup?: ReturnType<typeof useMotifFolder>; placement?: boolean;
+  motif: Motif; save: (m: Motif, canvasLoss?: number) => void; active: boolean; status?: string; failed?: boolean; backup?: ReturnType<typeof useMotifFolder>; placement?: boolean;
 }) {
   const [tool, setTool] = useState<Tool>('pencil');
   const [code, setCode] = useState(() => motif.palette.length > 1 && motif.rows[0][0] === '0' ? '1' : '0');
@@ -107,17 +110,25 @@ export function Editor({ motif, save, active, status, failed, backup, showBackup
   const [knit, setKnit] = useState(false);
   const [selection, select] = useState<Area | null>(null);
   const [clipboard, setClipboard] = useState<string[] | null>(null);
-  const [past, setPast] = useState<Motif[]>([]);
-  const [future, setFuture] = useState<Motif[]>([]);
+  const [past, setPast] = useState<HistoryEntry[]>([]);
+  const [future, setFuture] = useState<HistoryEntry[]>([]);
   const [copyName, setCopyName] = useState<string | null>(null);
+  const [sizing, setSizing] = useState(false);
+  const trim = useMemo(() => placement ? null : transparentEdges(motif.rows), [placement, motif.rows]);
   const [name, setName] = useState<string | null>(null);
   const [draftGauge, setDraftGauge] = useState<Gauge | null>(null);
   const gauge = draftGauge && validGauge(draftGauge) ? draftGauge : motif.gauge;
   const activeCode = motif.palette[CODES.indexOf(code)] ? code : '0';
-  function commit(m: Motif) {
-    setPast([...past.slice(-49), motif]);
+  function commit(m: Motif, canvasLoss?: number) {
+    setPast([...past.slice(-49), { motif, canvasLoss }]);
     setFuture([]);
-    save(m);
+    save(m, canvasLoss);
+  }
+  function applySize(next: Motif, removed: number) {
+    select(null);
+    if (clipboard && (clipboard.length > next.height || clipboard[0].length > next.width)) setClipboard(null);
+    commit(next, removed);
+    setSizing(false);
   }
   function change(rows: string[]) {
     if (rows.some((row, i) => row !== motif.rows[i])) commit({ ...motif, rows });
@@ -125,12 +136,14 @@ export function Editor({ motif, save, active, status, failed, backup, showBackup
   function history(redo: boolean) {
     const next = (redo ? future : past).at(-1);
     if (!next) return;
-    setPast(redo ? [...past, motif] : past.slice(0, -1));
-    setFuture(redo ? future.slice(0, -1) : [...future, motif]);
+    const entry = { motif, canvasLoss: next.canvasLoss };
+    setPast(redo ? [...past, entry] : past.slice(0, -1));
+    setFuture(redo ? future.slice(0, -1) : [...future, entry]);
     select(null);
     setClipboard(null);
     setDraftGauge(null);
-    save(next);
+    // Undo restores the old pixels. Only redo can discard them again.
+    save(next.motif, !redo && next.canvasLoss !== undefined ? 0 : next.canvasLoss);
   }
   function copy() {
     if (selection) setClipboard(copyArea(motif.rows, selection));
@@ -200,7 +213,14 @@ export function Editor({ motif, save, active, status, failed, backup, showBackup
           <button disabled={!future.length} onClick={() => history(true)} title="Ctrl+Shift+Z">Redo</button>
         </div>
       </div>
-      <MotifCanvas grid={motif} code={activeCode} {...{ tool, selection, select, change, guides }}
+      <MotifCanvas key={`${motif.width}x${motif.height}`} grid={motif} code={activeCode} {...{ tool, selection, select, change, guides }}
+        actions={!placement && <div className="motif-actions">
+          <button onClick={() => setSizing(true)}>Canvas size…</button>
+          <button disabled={!trim} onClick={() => {
+            const result = trim && resizeCanvas(motif, trim);
+            if (result && !result.removed) applySize(result.motif, 0);
+          }}>Trim transparent edges</button>
+        </div>}
         background={preview.enabled ? preview.color : undefined}
         ratio={knit ? gauge.stitches / gauge.rows : 1} />
     </main>
@@ -249,6 +269,7 @@ export function Editor({ motif, save, active, status, failed, backup, showBackup
       </section>}
       {backup && <FolderSection {...backup} />}
     </aside>
+    {active && sizing && <CanvasSize motif={motif} apply={applySize} close={() => setSizing(false)} />}
     {copyName !== null && <Dialog title="Save a copy" close={() => setCopyName(null)}>
       <form onSubmit={e => { e.preventDefault(); save({ ...motif, id: crypto.randomUUID(), name: copyName.trim() }); }}>
         <label>Copy name<input value={copyName} onChange={e => setCopyName(e.target.value)} /></label>
@@ -286,7 +307,8 @@ export default function MotifEditor({ active, library }: { active: boolean; libr
         e.target.value = '';
       }} />
     </StudioHeader>
-    {loading ? <p>Loading motifs…</p> : current ? <Editor key={current.id} motif={current} {...{ save, active, backup }}
+    {loading ? <p>Loading motifs…</p> : current ? <Editor key={current.id} motif={current} active={active} backup={backup}
+      save={(m, removed) => save(m, false, removed)}
       showBackup={() => setDialog('backup')} status={library.status} failed={!!library.warning} /> :
       <main className="motif-start">
         <div className="motif-star" aria-hidden="true" />

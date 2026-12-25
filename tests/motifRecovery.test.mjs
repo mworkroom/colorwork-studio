@@ -31,6 +31,15 @@ test('single safety copy covers reopening and destructive erases but skips empty
   assert(!sameRevision(m,{...m,updatedAt:m.updatedAt+1}));
 });
 
+test('canvas crop protects even one lost cell while moving artwork into new space is safe', () => {
+  const m = { ...example(), rows:['011','01.'] };
+  assert(shouldProtect(m,{...m,rows:['11.','1..']},false,2));
+  assert(shouldProtect(m,{...m,width:2,rows:['01','01']},false,1));
+  const padded = { ...m, width: 5, rows:['..011','..01.'] };
+  assert(!shouldProtect(m,padded,false,0));
+  assert(shouldProtect(m,padded,true,0));
+});
+
 test('portable backup restores all motifs with original IDs, gauge, transparency and attached PNG', async () => {
   const items = [example(),example()];
   const data = JSON.parse(await libraryBlob(items).text());

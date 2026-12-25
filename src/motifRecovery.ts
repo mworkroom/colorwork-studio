@@ -98,7 +98,9 @@ export function restorePlan(current: Motif[], incoming: Motif[]) {
 }
 
 // Keep one pre-edit copy per motif. Refresh it before a large erase, too.
-export function shouldProtect(old: Motif, next: Motif, firstEdit: boolean) {
+export function shouldProtect(old: Motif, next: Motif, firstEdit: boolean, canvasLoss?: number) {
+  // Moving the origin can shift every pixel without erasing any of them.
+  if (canvasLoss !== undefined && !firstEdit) return canvasLoss > 0;
   if (old.rows === next.rows && !firstEdit) return false;
   let filled = 0, erased = 0;
   for (let y = 0; y < old.height; y++) {

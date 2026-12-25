@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blankGrid, clampArea, colorCounts, copyArea, createMotif, flipPixels, flood, inspectPixels, place, readMotif, rectangle, stroke } from '../src/motif.ts';
+import { blankGrid, clampArea, colorCounts, copyArea, createMotif, flipPixels, flood, inspectPixels, place, readMotif, rectangle, resizeCanvas, stroke, transparentEdges } from '../src/motif.ts';
 
 const sample = {
   format: 'colorwork-motif-test', version: 1, name: 'Mask', width: 4, height: 3,
@@ -31,6 +31,41 @@ test('flips move transparent cells inside the exact selection or the entire grid
     for (const region of [null, area, { ...area, width: 1 }, { ...area, height: 1 }])
       assert.deepEqual(flipPixels(flipPixels(rows, direction, region), direction, region), rows);
   }
+});
+
+test('canvas padding and trim preserve internal gaps, palette, gauges, ID and PNG through JSON', () => {
+  const m = { ...readMotif(sample), rows: ['0..1','....','..10'], gauge: {stitches:20,rows:32}, sourceImage:'data:image/png;base64,AAAA' };
+  const padded = resizeCanvas(m, {left:2,right:1,top:1,bottom:2});
+  assert.equal(padded.removed,0);
+  assert.deepEqual(padded.motif.rows,['.......','..0..1.','.......','....10.','.......','.......']);
+  const reopened = readMotif(JSON.parse(JSON.stringify(padded.motif)));
+  assert.deepEqual(resizeCanvas(reopened, transparentEdges(reopened.rows)), {motif:m, removed:0});
+  assert.equal(transparentEdges(m.rows),null);
+  assert.equal(transparentEdges(['...','...']),null);
+  const single = { ...m, rows:['....','...0','....'] };
+  assert.deepEqual(resizeCanvas(single, transparentEdges(single.rows)).motif.rows, ['0']);
+});
+
+test('canvas crop counts painted cells once even at corners and with opposite padding', () => {
+  const m = readMotif(sample);
+  for (let top = -3; top <= 1; top++) for (let bottom = -3; bottom <= 1; bottom++)
+    for (let left = -4; left <= 1; left++) for (let right = -4; right <= 1; right++) {
+      const result = resizeCanvas(m, {top,bottom,left,right});
+      const w = m.width+left+right, h = m.height+top+bottom;
+      if (w <= 0 || h <= 0) { assert.equal(result,null); continue; }
+      const rows = Array.from({length:h}, (_,y) =>
+        Array.from({length:w}, (_,x) => m.rows[y-top]?.[x-left] ?? '.').join(''));
+      assert.deepEqual(result.motif.rows,rows);
+      assert.equal(result.removed,12 - rows.join('').replaceAll('.','').length);
+    }
+});
+
+test('canvas limits reject fractional, empty and oversized grids', () => {
+  const m = readMotif(sample);
+  const resize = left => resizeCanvas(m,{left,top:0,right:0,bottom:0});
+  for (const n of [-4, 0.5, 509, Infinity, NaN]) assert.equal(resize(n),null);
+  assert.equal(resize(508).motif.width,512);
+  assert.equal(resize(-3).motif.width,1);
 });
 
 test('rejects malformed grids, unsupported metadata and unsafe backup IDs', () => {

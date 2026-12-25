@@ -65,10 +65,10 @@ export function useMotifLibrary() {
   function keep(entry: Recovery) {
     setRecovery(list => [entry, ...list.filter(r => r.key !== entry.key)]);
   }
-  function save(value: Motif, importing = false) {
+  function save(value: Motif, importing = false, canvasLoss?: number) {
     const m = importing ? value : { ...value, updatedAt: Date.now() };
     const editing = current?.id === m.id;
-    const protect = editing && shouldProtect(current, m, firstEdit.current);
+    const protect = editing && shouldProtect(current, m, firstEdit.current, canvasLoss);
     if (editing) {
       firstEdit.current = false;
       setCurrent(m);
