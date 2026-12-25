@@ -90,11 +90,12 @@ export function pickCopy(d:Canvas,cell:Cell,preferred?:string,onlyRepeats=true) 
     if (!l.visible || (onlyRepeats && !l.repeat) || !inBand(d,l,bottom)) continue;
     const tile = tileFor(l);
     let hit:CopyId | undefined;
+    let grid:ReturnType<typeof transformLayer> | undefined;
     for (const p of copies(l,tile,{x,bottom,width:1,height:1})) {
       const id = {layerId:l.id,row:p.row,col:p.col};
       if (onlyRepeats) fallback ??= id;
       const color = p.edit?.cells[coords(x-p.x,bottom-p.bottom)] ??
-        transformLayer(l).rows[tile.height-1-(bottom-p.bottom)][x-p.x];
+        (grid ??= transformLayer(l)).rows[tile.height-1-(bottom-p.bottom)][x-p.x];
       if (color!==CLEAR) hit = id;
     }
     if (hit) return hit;

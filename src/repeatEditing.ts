@@ -1,8 +1,18 @@
 import { layerHeight, MAX_ROWS, type Canvas, type Layer } from './scarf.ts';
-import type { PlacementBox, PlacementRepeat } from './placementRepeat.ts';
+import { repeatHeight, type PlacementBox, type PlacementRepeat } from './placementRepeat.ts';
 import { bandRange } from './triangle.ts';
 
 export const defaultRepeat: PlacementRepeat = { axis: 'both', style: 'straight', gapX: 0, gapY: 0, shift: 0 };
+
+export function minRowGap(layer:Layer) {
+  return layer.repeat ? 1-repeatHeight(layer.repeat,layer.width,layerHeight(layer)) : 0;
+}
+
+// A smaller replacement or resize can consume the previous overlap.
+export function fitRowGap(layer:Layer):Layer {
+  if (!layer.repeat || layer.repeat.gapY>=minRowGap(layer)) return layer;
+  return {...layer,repeat:{...layer.repeat,gapY:minRowGap(layer)}};
+}
 
 export function members(layers: Layer[], anchor: Layer) {
   const group = anchor.repeat?.group;
@@ -44,7 +54,7 @@ export function fitGroup(rule: PlacementRepeat, layers: Layer[], tight = false):
   const width = Math.max(tight ? 0 : group.width, turned ? box.height : box.width);
   const height = Math.max(tight ? 0 : group.height, turned ? box.width : box.height);
   if (width > MAX_ROWS || height > MAX_ROWS) throw new Error('The group exceeds the maximum repeat size.');
-  return { ...rule, group: { ...group, width, height } };
+  return { ...rule, gapY:Math.max(1-height,rule.gapY), group: { ...group, width, height } };
 }
 
 export function groupRepeat(layers: Layer[], selection: Layer[], anchor: Layer) {
@@ -72,7 +82,7 @@ export function independentLayer(layer: Layer): Layer {
   const { axis, style, shift, turns = 0, gapX, gapY } = layer.repeat!;
   return { ...layer, repeat: { axis, style, shift, turns,
     gapX: Math.max(0, gapX + group.width - (turns % 2 ? layerHeight(layer) : layer.width)),
-    gapY: Math.max(0, gapY + group.height - (turns % 2 ? layer.width : layerHeight(layer))) } };
+    gapY: gapY + group.height - (turns % 2 ? layer.width : layerHeight(layer)) } };
 }
 
 export function ungroup(layers: Layer[], anchor: Layer) {
@@ -102,7 +112,7 @@ export function movePlacement(canvas: Canvas, layer: Layer, dx: number, dy: numb
 export function editPlacement(layers: Layer[], next: Layer, together = true) {
   const old = layers.find(l => l.id === next.id)!;
   const group = old.repeat?.group;
-  if (!group) return layers.map(l => l === old ? next : l);
+  if (!group) return layers.map(l => l === old ? fitRowGap(next) : l);
   const dx = together ? next.x - old.x : 0;
   const dy = together ? next.bottom - old.bottom : 0;
   const updated = layers.map(l => {

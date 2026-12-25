@@ -3,8 +3,10 @@ import { Dialog } from './MotifImport';
 import { copyLabel } from './ArtworkEditor';
 import { coords, type Protection } from './artworkEdits';
 import { adjust, cellColor, checkClipping, initialAdjustment, type Adjustment, type ClipItem, type ClipReport } from './clipCheck';
-import { transformLayer, frontOutline, type Design, type Layer, type Yarns } from './scarf';
+import { transformLayer, frontOutline, layerHeight, type Design, type Layer, type Yarns } from './scarf';
+import { repeatHeight } from './placementRepeat';
 import { reverseDesign } from './doubleKnitting';
+import { minRowGap } from './repeatEditing';
 import { triangleSize } from './triangle';
 import './clipReview.css';
 
@@ -21,7 +23,7 @@ function options(d:Design,l:Layer) {
   for (const n of [1,-1]) {
     add(n===1?'Up 1':'Down 1',{dy:n});
     if (l.repeat && l.repeat.axis!=='vertical' && a.gapX+n>=0) add('Col gap '+(a.gapX+n),{gapX:a.gapX+n});
-    if (l.repeat && l.repeat.axis!=='horizontal' && a.gapY+n>=0) add('Row gap '+(a.gapY+n),{gapY:a.gapY+n});
+    if (l.repeat && l.repeat.axis!=='horizontal' && a.gapY+n>=minRowGap(l)) add('Row gap '+(a.gapY+n),{gapY:a.gapY+n});
   }
   return list;
 }
@@ -172,7 +174,13 @@ export function ClipReview({design,selected,apply,close,locate,yarns,back}:Props
   const face=useMemo(()=>reverse?reverseDesign(source,reverse):source,[source,reverse]);
   const base=useMemo(()=>checkClipping(face,id),[face,id]);
   const current=useMemo(()=>original?{design:source,face,report:base}:sample(source,layer,choice,base,reverse),[source,layer,choice,base,original,face,reverse]);
-  const automatic=source.width*source.height*visible.length<140000;
+  // Overlapping copies can make each chart cell part of several motifs.
+  const passes=visible.reduce((sum,l)=>{
+    if (!l.repeat || l.repeat.axis==='horizontal' || l.repeat.gapY>=0) return sum+1;
+    const height=repeatHeight(l.repeat,l.width,layerHeight(l));
+    return sum+height/(height+l.repeat.gapY);
+  },0);
+  const automatic=source.width*source.height*passes<140000;
   const list=useMemo(()=>{
     return options(source,layer).map(({label,a},i)=>{
       if (!i) return {label,a,stats:base};
@@ -215,9 +223,11 @@ export function ClipReview({design,selected,apply,close,locate,yarns,back}:Props
           <Field label="Right (+)" value={choice.dx} onChange={dx=>patch({dx})} />
           <Field label="Up (+)" value={choice.dy} onChange={dy=>patch({dy})} />
           {layer.repeat && layer.repeat.axis!=='vertical' && <Field label="Column gap" min={0} max={8192} value={choice.gapX} onChange={gapX=>patch({gapX})} />}
-          {layer.repeat && layer.repeat.axis!=='horizontal' && <Field label="Row gap" min={0} max={8192} value={choice.gapY} onChange={gapY=>patch({gapY})} />}
+          {layer.repeat && layer.repeat.axis!=='horizontal' && <Field label="Row gap" min={minRowGap(layer)} max={layer.repeat.group?4096:8192} value={choice.gapY} onChange={gapY=>patch({gapY})} />}
         </div>
-        <p>Offsets and spacing affect {layer.repeat?.group?'the entire group':'this layer'}. Negative values move left or down.{reverse && ' Zoom & edit opens the matching copy on Side A.'}</p>
+        <p>Offsets and spacing affect {layer.repeat?.group?'the entire group':'this layer'}. Negative offsets move left or down.
+          {layer.repeat && layer.repeat.axis!=='horizontal' && ' A negative row gap overlaps repeats.'}
+          {reverse && ' Zoom & edit opens the matching copy on Side A.'}</p>
       </section>
       <section className="clip-compare">
         <div className="motif-heading"><h3>Compare placements</h3><span>{locked}</span></div>

@@ -10,6 +10,8 @@ export type Triangle = {
   fixed: 'left' | 'right';
   start: number; end: number;
   increase: Shaping; decrease?: Shaping;
+  // Older projects started the return immediately, even after an odd row.
+  alignTurn?: boolean;
   border: number; cord: number;
   size: 'width' | 'length' | 'repeats';
   target: number; unit: number; remainder: number;
@@ -19,7 +21,7 @@ export type Mask = 'gray' | 'hide' | 'full';
 
 export function newTriangle(): Triangle {
   return {
-    fixed: 'right', start: 4, end: 4, increase: { first: 1, every: 2, amount: 1 },
+    fixed: 'right', start: 4, end: 4, increase: { first: 1, every: 2, amount: 1 }, alignTurn:true,
     border: 0, cord: 0, size: 'width', target: 28, unit: 48, remainder: 0,
     bands: [{ id: 'body', name: 'Body', rows: 1 }], reference: 'body',
   };
@@ -32,6 +34,7 @@ function validate(t: Triangle, gauge: Gauge) {
   if (!t || !validGauge(gauge) || !['left','right'].includes(t.fixed)
     || !['width','length','repeats'].includes(t.size) || !validRule(t.increase)
     || (t.decrease !== undefined && !validRule(t.decrease))
+    || (t.alignTurn !== undefined && typeof t.alignTurn!=='boolean')
     || !whole(t.start,1,MAX_WIDTH) || !whole(t.end,1,MAX_WIDTH)
     || !whole(t.cord,0,MAX_WIDTH) || !whole(t.border,0,MAX_WIDTH)
     || (t.size === 'length' ? !Number.isFinite(t.target) || t.target < .01 || t.target > MAX_ROWS*10
@@ -79,15 +82,15 @@ export function triangleSize(t: Triangle, gauge: Gauge) {
   const fixedRows = t.bands.reduce((n,b) => n + (b.id === t.reference ? 0 : b.rows), 0);
   const wanted = t.size === 'length' ? t.target * gauge.rows / 10
     : t.size === 'repeats' ? prefix + t.target * t.unit + t.remainder : t.target;
-  type Choice = { width: number; height: number; turn: number; distance: number };
+  type Choice = { width: number; height: number; turn: number; plainAtTurn: number; distance: number };
   let best: Choice | undefined;
   let nearEnd: number | undefined;
   let endError = Infinity;
-  for (let turn = inc.first; turn < MAX_ROWS; turn++) {
-    const n = countAt(inc,turn);
+  for (let rise = inc.first; rise < MAX_ROWS; rise++) {
+    const n = countAt(inc,rise);
     const width = t.start + n * inc.amount;
     if (width > MAX_WIDTH) break;
-    if (t.size === 'width' && turn !== span(inc,n)) continue;
+    if (t.size === 'width' && rise !== span(inc,n)) continue;
     const down = (width - t.end) / dec.amount;
     const nearest = width - Math.max(1, Math.round(down)) * dec.amount;
     if (nearest >= 2*t.border + dec.amount && Math.abs(t.end-nearest) < endError) {
@@ -95,37 +98,43 @@ export function triangleSize(t: Triangle, gauge: Gauge) {
       endError = Math.abs(t.end-nearest);
     }
     if (!whole(down)) continue;
-    const height = turn + (t.decrease ? span(dec,down) : turn);
+    // Finish the RS/WS pair before starting a matching return. The plain
+    // row is worked once and is not part of the requested repeat count.
+    const plainAtTurn=t.alignTurn && !t.decrease && inc.every%2===0 ? rise%2 : 0;
+    const turn=rise+plainAtTurn;
+    const height = turn + (t.decrease ? span(dec,down) : rise);
     if (height > MAX_ROWS || height <= fixedRows) continue;
-    if (t.size === 'repeats' && (turn <= prefix || turn > height-fixedRows+prefix)) continue;
-    const actual = t.size === 'width' ? width : t.size === 'length' ? height : turn;
+    if (t.size === 'repeats' && (rise <= prefix || turn > height-fixedRows+prefix)) continue;
+    const actual = t.size === 'width' ? width : t.size === 'length' ? height : rise;
     const distance = Math.abs(wanted - actual);
-    if (!best || distance < best.distance) best = { width, height, turn, distance };
+    if (!best || distance < best.distance) best = { width, height, turn, plainAtTurn, distance };
     if (!distance) break;
   }
   if (!best) {
     if (nearEnd !== undefined && endError) throw new Error('No matching end count. Try ' + nearEnd + ' (' + (nearEnd-t.end) + ' from target).');
     throw new Error('No size fits. Check the sections, tips and shaping within 256 columns and 4,096 rows.');
   }
-  const { width, height, turn } = best;
+  const { width, height, turn, plainAtTurn } = best;
+  const rise=turn-plainAtTurn;
   const bands = bandRanges(t,height);
   const ref = bands.find(b => b.id === t.reference)!;
-  const rising = Math.max(0,Math.min(turn,ref.last)-ref.bottom);
+  const rising = Math.max(0,Math.min(rise,ref.last)-ref.bottom);
   const length = height * 10 / gauge.rows;
   const difference = t.size === 'width' ? width - wanted : t.size === 'length' ? length - t.target : rising - (wanted-prefix);
-  return { width, height, turn, bands, length, difference, rising,
+  return { width, height, turn, plainAtTurn, bands, length, difference, rising,
     peakCm: width * 10 / gauge.stitches, repeats: Math.floor(rising / t.unit), partial: rising % t.unit,
-    lastIncrease: inc.first + (countAt(inc,turn)-1)*inc.every, firstDecrease: turn + dec.first };
+    lastIncrease: inc.first + (countAt(inc,rise)-1)*inc.every, firstDecrease: turn + dec.first };
 }
 
 export function triangleRows(t: Triangle, gauge: Gauge) {
-  const { width, height, turn } = triangleSize(t,gauge);
+  const { width, height, turn, plainAtTurn } = triangleSize(t,gauge);
   let count = t.start;
   return Array.from({length:height},(_,i) => {
     const row = i+1, rising = row <= turn;
     const rule = rising ? t.increase : t.decrease ?? t.increase;
     const offset = (rising ? row : row-turn) - rule.first;
-    const delta = offset >= 0 && offset % rule.every === 0 ? (rising ? 1 : -1)*rule.amount : 0;
+    const plain=plainAtTurn && row===turn;
+    const delta = !plain && offset >= 0 && offset % rule.every === 0 ? (rising ? 1 : -1)*rule.amount : 0;
     const before = count;
     count += delta;
     const left = t.fixed === 'left' ? 0 : width-count;

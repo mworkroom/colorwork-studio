@@ -2,7 +2,7 @@ import { CLEAR, CODES, type Grid } from './motif.ts';
 import { copies, coords, copyBox, copyKey, edgeX, indices, tileFor, type CopyId, type Protection } from './artworkEdits.ts';
 import { frontOutline, transformLayer, type Design, type Layer } from './scarf.ts';
 import { bandRange, MAX_ROWS, shapeDesign, triangleRows, triangleSize } from './triangle.ts';
-import { editPlacement, members, movePlacement, setRepeat } from './repeatEditing.ts';
+import { editPlacement, members, minRowGap, movePlacement, setRepeat } from './repeatEditing.ts';
 
 export type Adjustment = {start:number; dx:number; dy:number; gapX:number; gapY:number};
 export function initialAdjustment(d:Design,layer:Layer):Adjustment {
@@ -29,7 +29,8 @@ export function adjust(d:Design,layerId:string,a:Adjustment):Design {
   let layers=editPlacement(next.layers,moved);
   const rule=l.repeat;
   const limit=rule?.group?MAX_ROWS:2*MAX_ROWS;
-  if (Math.min(a.gapX,a.gapY)<0 || Math.max(a.gapX,a.gapY)>limit) throw new Error('Check the repeat gaps.');
+  if (a.gapY<minRowGap(l)) throw new Error('Row gap must be at least '+minRowGap(l)+' so repeats advance by one row or more.');
+  if (a.gapX<0 || Math.max(a.gapX,a.gapY)>limit) throw new Error('Check the repeat gaps.');
   if (rule && (a.gapX!==rule.gapX || a.gapY!==rule.gapY)) {
     layers=setRepeat(layers,members(layers,moved),{...rule,gapX:a.gapX,gapY:a.gapY});
   }

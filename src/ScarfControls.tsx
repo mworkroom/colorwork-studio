@@ -231,6 +231,8 @@ export function ResizePreview({ original, next, outline, apply, close }: Modal &
       </div>)}
     </div>
     <p>Fine details can change when resizing. The library original stays intact.</p>
+    {next.repeat && next.repeat.gapY!==original.repeat?.gapY &&
+      <p>Row gap will change to {next.repeat.gapY} so repeats still advance one row.</p>}
     <footer><button className="secondary-button" onClick={close}>Cancel</button><button className="primary-button" onClick={apply}>Apply size</button></footer>
   </Dialog>;
 }

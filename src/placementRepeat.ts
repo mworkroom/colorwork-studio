@@ -16,7 +16,8 @@ export function validRepeat(rule: PlacementRepeat, limit: number) {
     && ['horizontal', 'vertical', 'both'].includes(rule.axis)
     && ['straight', 'staggered', 'diagonal'].includes(rule.style)
     // A detached motif inherits the gap plus the space occupied by its former neighbours.
-    && [rule.gapX, rule.gapY].every(n => Number.isInteger(n) && n >= 0 && n <= (rule.group ? limit : 2 * limit))
+    && Number.isInteger(rule.gapX) && rule.gapX >= 0 && rule.gapX <= (rule.group ? limit : 2 * limit)
+    && Number.isInteger(rule.gapY) && rule.gapY > -(rule.group?.height ?? limit) && rule.gapY <= (rule.group ? limit : 2 * limit)
     && Number.isInteger(rule.shift) && Math.abs(rule.shift) <= limit
     && (rule.turns === undefined || (Number.isInteger(rule.turns) && rule.turns >= 0 && rule.turns < 4))
     && (rule.group === undefined || (!!rule.group && typeof rule.group.id === 'string'
@@ -36,7 +37,12 @@ export function sameRepeat(a: PlacementRepeat, b: PlacementRepeat) {
     && a.group?.width === b.group?.width && a.group?.height === b.group?.height;
 }
 
+export function repeatHeight(rule:PlacementRepeat, width:number, height:number) {
+  return rule.group?.height ?? ((rule.turns ?? 0)%2 ? width : height);
+}
+
 export function fitsUnit(rule: PlacementRepeat, width: number, height: number) {
+  if (repeatHeight(rule,width,height)+rule.gapY<=0) return false;
   if (!rule.group) return true;
   return (rule.turns ?? 0) % 2
     ? height <= rule.group.width && width <= rule.group.height
@@ -71,7 +77,7 @@ export function placementAt(tile: PlacementBox, rule: PlacementRepeat | undefine
     || !fitsUnit(rule,tile.width,tile.height)) return;
   const turns = rule.turns ?? 0;
   const width = rule.group?.width ?? (turns % 2 ? tile.height : tile.width);
-  const height = rule.group?.height ?? (turns % 2 ? tile.width : tile.height);
+  const height = repeatHeight(rule,tile.width,tile.height);
   const [dx,dy] = rotate(col*(width+rule.gapX)+bandShift(rule,row),row*(height+rule.gapY),turns);
   return {row,col,x:tile.x+dx,bottom:tile.bottom+dy};
 }
@@ -89,7 +95,7 @@ export function* placements(tile: PlacementBox, rule: PlacementRepeat | undefine
   const minX = Math.min(x0, x1), maxX = Math.max(x0, x1);
   const minY = Math.min(y0, y1), maxY = Math.max(y0, y1);
   const dx = (rule?.group?.width ?? (turns % 2 ? tile.height : tile.width)) + (rule?.gapX ?? 0);
-  const dy = (rule?.group?.height ?? (turns % 2 ? tile.width : tile.height)) + (rule?.gapY ?? 0);
+  const dy = rule ? repeatHeight(rule,tile.width,tile.height)+rule.gapY : tile.height;
   if (dx <= 0 || dy <= 0) return;
   const across = rule && rule.axis !== 'vertical';
   const up = rule && rule.axis !== 'horizontal';

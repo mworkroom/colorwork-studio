@@ -21,7 +21,7 @@ import { DesignPreview } from './DesignPreview';
 import { doubleChart, inferYarns, knittingRange } from './doubleKnitting';
 import { BackEditor, BackOptions, ChartKey, type Side } from './DoubleControls';
 import { RepeatControls } from './RepeatControls';
-import { assignBand, editPlacement, independentLayer, members, movePlacement } from './repeatEditing';
+import { assignBand, editPlacement, fitRowGap, independentLayer, members, movePlacement } from './repeatEditing';
 import { triangleSize } from './triangle';
 import { StartControl } from './TriangleSettings';
 import { EditList, EditTools, useArtworkEditor } from './ArtworkEditor';
@@ -132,7 +132,7 @@ export default function Composer({ active, library }: Props) {
     }
   }
   function toStored(l: Layer) {
-    return single && l.section === 'neck' ? turnPlacement(l, design.width, true) : l;
+    return fitRowGap(single && l.section === 'neck' ? turnPlacement(l, design.width, true) : l);
   }
   function withPanelLayers(layers: Layer[]) {
     const changes = new Map<string,Layer>();
@@ -205,7 +205,7 @@ export default function Composer({ active, library }: Props) {
     [layers[a], layers[b]] = [layers[b], layers[a]];
     commit({ ...design, layers });
   }
-  function resize(next: Layer) { setResized(next); setModal('resize'); }
+  function resize(next: Layer) { setResized(fitRowGap(next)); setModal('resize'); }
   useEffect(() => {
     if (!active) { setModal(null); return; }
     function key(e: KeyboardEvent) {

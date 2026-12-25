@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Artwork } from './ScarfBoard';
 import { layerHeight, type Design } from './scarf';
+import { repeatHeight } from './placementRepeat';
 import { shapeDesign, triangleSize, type Shaping, type Triangle } from './triangle';
 import './triangle.css';
 
@@ -16,6 +17,9 @@ export function previewShape(base: Design, t: Triangle) {
 export function StartControl({design,apply}: {design:Design; apply:(d:Design)=>void}) {
   const t = design.triangle!;
   const unit = design.doubleKnit ? 'pairs' : 'sts';
+  const size=triangleSize(t,design.gauge);
+  const mismatch=!t.decrease && t.increase.every%2===0 && size.turn%2===1;
+  const aligned=mismatch ? previewShape(design,{...t,alignTurn:true}) : undefined;
   const lock = t.size === 'width' ? 'Width · '+t.target+' '+unit
     : t.size === 'length' ? 'Length · '+Number(t.target.toFixed(2))+' cm' : 'Repeats · '+t.target+' × '+t.unit+' + '+t.remainder;
   function step(delta:number) {
@@ -33,6 +37,12 @@ export function StartControl({design,apply}: {design:Design; apply:(d:Design)=>v
   return <div className="tri-start">
     <span>{lock}</span>
     <div className="sc-group">{step(-1)}<strong>Start {t.start} {unit}</strong>{step(1)}</div>
+    {mismatch && <div className="tri-align">
+      <span>Decreases start on the opposite side at row {size.firstDecrease}.</span>
+      {aligned?.design && aligned.size ? <button type="button" className="secondary-button"
+        onClick={()=>apply(aligned.design!)}>Align decreases · {aligned.size.height} rows</button>
+        : <span>Review shape settings.</span>}
+    </div>}
   </div>;
 }
 
@@ -95,11 +105,11 @@ export function ShapeFields({ t, base, result, change }: Props) {
         {base.layers.length>0 && <label>Copy row spacing from<select value="" onChange={e=>setUnit(+e.target.value)}>
           <option value="" disabled>Choose a motif or group</option>
           {base.layers.filter(l=>!l.bandId || l.bandId===t.reference).map(l=>{
-            const rows = (l.repeat?.group?.height ?? layerHeight(l)) + (l.repeat?.gapY ?? 0);
+            const rows = l.repeat ? repeatHeight(l.repeat,l.width,layerHeight(l))+l.repeat.gapY : layerHeight(l);
             return <option key={l.id} value={rows} disabled={rows>4096}>{l.source.name}{l.repeat?.group?' group':''} · {rows} rows</option>;
           })}
         </select></label>}
-        <p>Count from the first row of {chosen.name} to the turn. A matching return grows by the same number of rows.</p>
+        <p>Count repeats from the first row of {chosen.name}. An extra plain row at the turn is counted separately.</p>
       </>}
       <label>Fixed edge<select value={t.fixed} onChange={e=>patch({fixed:e.target.value as Triangle['fixed']})}>
         <option value="right">Right</option><option value="left">Left</option>
@@ -110,7 +120,12 @@ export function ShapeFields({ t, base, result, change }: Props) {
       </div>
       <Rule rule={t.increase} label="increase" set={increase=>patch({increase})} />
       <label className="motif-check"><input type="checkbox" checked={!t.decrease}
-        onChange={e=>patch(e.target.checked?{decrease:undefined,end:t.start}:{decrease:{...t.increase}})} />Match decreases to increases</label>
+        onChange={e=>patch(e.target.checked?{decrease:undefined,end:t.start,alignTurn:true}:{decrease:{...t.increase}})} />Match decreases to increases</label>
+      {!t.decrease && t.increase.every>0 && t.increase.every%2===0 && <>
+        <label className="motif-check"><input type="checkbox" checked={!!t.alignTurn}
+          onChange={e=>patch({alignTurn:e.target.checked})} />Keep shaping on the same side</label>
+        <p>Finish the row pair at the peak. Add one plain row only if needed.</p>
+      </>}
       {t.decrease && <>
         <Rule rule={t.decrease} label="decrease" set={decrease=>patch({decrease})} />
         <p>Count the first decrease from the start of the return. 1 means the row immediately after the turn.</p>
@@ -158,7 +173,10 @@ export function ShapeSummary({ t, base, result }: Omit<Props,'change'>) {
     <div aria-live="polite">
       <strong>{width} {units} × {height} rows</strong>
       <p>{peakCm.toFixed(1)} × {length.toFixed(1)} cm · {t.fixed} edge fixed</p>
-      <p>Turn after {turn} · Return {turn+1}<br/>Last increase {size.lastIncrease} · First decrease {size.firstDecrease}</p>
+      <p>Turn after {turn} · Return {turn+1}<br/>
+        Last increase {size.lastIncrease} ({size.lastIncrease%2?'RS':'WS'})<br/>
+        First decrease {size.firstDecrease} ({size.firstDecrease%2?'RS':'WS'})</p>
+      {!!size.plainAtTurn && <p>+1 plain row at the peak · Row {turn}</p>}
       {t.size==='repeats' && <p>{size.repeats} full + {size.partial} extra rows before turn</p>}
       {Math.abs(difference)>.00001 && <p className="tri-nearest">Nearest fit ({difference>0?'+':''}{+difference.toFixed(4)} {t.size==='width'?units:t.size==='length'?'cm':'rows'})</p>}
       {base.triangle && <p>Previous · {base.width} × {base.height}</p>}

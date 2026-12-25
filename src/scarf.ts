@@ -1,7 +1,7 @@
 import { CLEAR, CODES, MAX_SIDE, defaultGauge, readMotif, validGauge, type FlipDirection, type Gauge, type Grid, type Motif } from './motif.ts';
 import { assemble, defaultLayout, panelSize, sectionKeys, totalRows, type Layout, type Panel, type Section, type Workspace } from './workspace.ts';
 import type { PdfOptions } from './pdfLayout.ts';
-import { fitsUnit, placements, sameRepeat, turnRepeat, validRepeat, type PlacementRepeat } from './placementRepeat.ts';
+import { fitsUnit, placements, repeatHeight, sameRepeat, turnRepeat, validRepeat, type PlacementRepeat } from './placementRepeat.ts';
 
 import { bandRange, MAX_ROWS, MAX_WIDTH, newTriangle, shapeDesign, triangleRows, validTriangle, type Triangle } from './triangle.ts';
 import { copies, coords, edgeX, inBody, indices, pickCopy, validChartEdits, validCopyEdits, type Cells, type CopyEdits } from './artworkEdits.ts';
@@ -536,6 +536,8 @@ export function readScarf(input: unknown): Scarf {
           (l.rotatedSize !== undefined && (!integer(l.rotatedSize?.width, 1, MAX_SIDE) || !integer(l.rotatedSize?.height, 1, MAX_SIDE))))
         throw new Error('Invalid rotation.');
       if (!integer(l.width, 1, l.rotatedSize?.width === l.width ? MAX_SIDE : maxLayerWidth(l))) throw new Error('Invalid layer size.');
+      if (l.repeat && repeatHeight(l.repeat,l.width,layerHeight(l))+l.repeat.gapY<=0)
+        throw new Error('Invalid row gap. Repeats must advance at least one row.');
     }
     // Early v3 used CC for the background except for white with black artwork.
     if (d.layers.some(l => l.customBack && l.customBackground === undefined)) {

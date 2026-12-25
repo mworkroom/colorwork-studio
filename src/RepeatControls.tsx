@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { MotifPixels } from './MotifCanvas';
-import { defaultRepeat, editPlacement, extent, fitGroup, groupRepeat, members, movePlacement, positionLimits, setRepeat, ungroup } from './repeatEditing';
+import { defaultRepeat, editPlacement, extent, fitGroup, groupRepeat, members, minRowGap, movePlacement, positionLimits, setRepeat, ungroup } from './repeatEditing';
 import { MAX_ROWS, transformLayer, type Canvas, type Layer } from './scarf';
 import type { PlacementRepeat } from './placementRepeat';
 
@@ -73,6 +73,7 @@ export function RepeatControls({ canvas, layer, apply, guides, toggleGuides }: P
   const limits = positionLimits(canvas, box);
   const maxGap = group ? MAX_ROWS : MAX_ROWS * 2;
   const [unitW, unitH] = (rule?.turns ?? 0) % 2 ? [box.height, box.width] : [box.width, box.height];
+  const step=(group?.height ?? unitH)+(rule?.gapY ?? 0);
   function patch(fields: Partial<PlacementRepeat>) {
     apply(setRepeat(layers, selected, { ...rule!, ...fields }));
   }
@@ -108,7 +109,7 @@ export function RepeatControls({ canvas, layer, apply, guides, toggleGuides }: P
           <option value="straight">Straight</option><option value="staggered">Staggered</option><option value="diagonal">Diagonal</option>
         </select></label>
         <Stepper label="Column gap" value={rule.gapX} max={maxGap} disabled={rule.axis === 'vertical'} change={gapX => patch({gapX})} />
-        <Stepper label="Row gap" value={rule.gapY} max={maxGap} disabled={rule.axis === 'horizontal'} change={gapY => patch({gapY})} />
+        <Stepper label="Row gap" value={rule.gapY} min={minRowGap(layer)} max={maxGap} disabled={rule.axis === 'horizontal'} change={gapY => patch({gapY})} />
         {shift && <>
           <Stepper label="Shift by" value={Math.abs(rule.shift)} change={v => patch({shift: rule.shift < 0 ? -v : v})} />
           <label>Shift direction<select value={rule.shift < 0 ? 'left' : 'right'} onChange={e =>
@@ -117,6 +118,10 @@ export function RepeatControls({ canvas, layer, apply, guides, toggleGuides }: P
           </select></label>
         </>}
       </div>
+      {rule.axis!=='horizontal' && <p aria-live="polite">
+        Repeat every {step===1?'row':step+' rows'} · {rule.gapY<0 ?
+          `${-rule.gapY} ${rule.gapY===-1?'row':'rows'} of overlap` : 'Use a negative row gap to overlap.'}
+      </p>}
       {!!rule.turns && <p>Repeat axes rotated {rule.turns * 90}° clockwise with the panel.</p>}
       {group && <>
         <div className="motif-heading"><strong>Unit with margins</strong>
@@ -126,7 +131,7 @@ export function RepeatControls({ canvas, layer, apply, guides, toggleGuides }: P
         <div className="rp-grid">
           <Stepper label="Unit width" value={group.width} min={unitW}
             change={width => patch({ group: {...group,width} })} />
-          <Stepper label="Unit height" value={group.height} min={unitH}
+          <Stepper label="Unit height" value={group.height} min={Math.max(unitH,1-rule.gapY)}
             change={height => patch({ group: {...group,height} })} />
         </div>
       </>}
