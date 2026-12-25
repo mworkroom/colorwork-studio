@@ -73,6 +73,7 @@ function SendDialog({chart,api,close}:{chart:KnitChart; api:KnitApi; close:()=>v
     <form className="knit-form" onSubmit={e => { e.preventDefault(); void send(); }}>
       <div className="knit-summary"><Thumbnail meta={meta}/><div>
         <strong>{knitCount(meta.width,meta.double)} × {meta.height} rows</strong>
+        {chart.triangle && <p>Triangle scarf · Turn after row {chart.triangle.turn} · {chart.triangle.sections.length} {chart.triangle.sections.length===1?'section':'sections'}</p>}
         <p>Edits here won’t change a copy in Knit until it’s sent again.</p>
       </div></div>
       {!!copies?.length && <label>Destination
@@ -80,7 +81,8 @@ function SendDialog({chart,api,close}:{chart:KnitChart; api:KnitApi; close:()=>v
           const item = copies.find(c => c.id === e.target.value);
           setTarget(e.target.value);
           setName(item?.meta.name ?? meta.name);
-          setDirection(item?.meta.direction ?? meta.direction);
+          const next=item?.meta.direction ?? meta.direction;
+          setDirection(chart.triangle && next==='round' ? meta.direction : next);
         }}>
           <option value="">New copy</option>
           {copies.map((item,i) => <option key={item.id} value={item.id}>Replace {i+1}. {item.meta.name} · Row {currentRow(item)} · {new Date(item.meta.sentAt).toLocaleString()}</option>)}
@@ -88,7 +90,7 @@ function SendDialog({chart,api,close}:{chart:KnitChart; api:KnitApi; close:()=>v
       </label>}
       <label>Chart name<input disabled={busy} value={name} onChange={e => setName(e.target.value)} required/></label>
       <label>Knitting direction<select disabled={busy} value={direction} onChange={e => setDirection(e.target.value as Direction)}>
-        {Object.entries(directions).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
+        {Object.entries(directions).filter(([id])=>!chart.triangle || id!=='round').map(([id,label]) => <option key={id} value={id}>{label}</option>)}
       </select></label>
       {prior && <p>{initialRow === currentRow(prior) ? 'Keep row '+initialRow+'.' :
         'Row '+currentRow(prior)+' is missing. Start at row '+initialRow+'.'}</p>}

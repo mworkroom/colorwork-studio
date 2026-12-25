@@ -2,6 +2,7 @@ import { axisNumbers, SYMBOLS, type Chart, type PaletteEntry, type RepeatBox, ty
 import { CLEAR, CODES, type Motif } from './motif.ts';
 import { compose, type Design, type Yarns } from './scarf.ts';
 import { doubleChart, pairs } from './doubleKnitting.ts';
+import { freezeTriangle, validKnitTriangle, type KnitTriangle } from './knitTriangle.ts';
 
 export const directions = {round:'In the round', right:'Flat · start right', left:'Flat · start left'};
 export type Direction = keyof typeof directions;
@@ -23,7 +24,8 @@ export type KnitMeta = {
   double:boolean; initialRow:number;
 };
 export type KnitChart = {
-  version:1; meta:KnitMeta; palette:Color[]; grid:number[][]; columns:number[];
+  version:1|2; meta:KnitMeta; palette:Color[]; grid:number[][]; columns:number[];
+  triangle?:KnitTriangle;
   symbols:Record<string,SymbolKind>; repeat:RepeatBox | null; yarns?:Yarns;
 };
 export type KnitEntry = {id:string; revision:number; meta:KnitMeta};
@@ -77,27 +79,37 @@ export function fromMotif(motif:Motif) {
 
 export function fromComposer(projectId:string, projectName:string, design:Design) {
   const name = projectName + ' · ' + design.name;
+  function finish(grid:number[][],palette:Color[],yarns?:Yarns) {
+    const copy=snapshot('composer',[projectId,design.id],name,grid,palette,yarns);
+    if (design.triangle) {
+      copy.version=2;
+      copy.triangle=freezeTriangle(design);
+    }
+    return copy;
+  }
   if (design.doubleKnit) {
     const {chart,yarns} = doubleChart(design);
     const palette = chart.palette.map((hex,i) => ({hex,label:pairs[i].front+' / '+pairs[i].back}));
-    return snapshot('composer',[projectId,design.id],name,chart.rows.map(row => Array.from(row,Number)),palette,{...yarns});
+    return finish(chart.rows.map(row => Array.from(row,c=>c===CLEAR ? NO_STITCH : Number(c))),palette,{...yarns});
   }
   const palette:Color[] = [];
   const ids = new Map<string,number>();
   const grid = compose(design).map(row => row.map(hex => {
+    if (hex===CLEAR) return NO_STITCH;
     if (!ids.has(hex)) {
       ids.set(hex,palette.length);
       palette.push({hex,label:hex});
     }
     return ids.get(hex)!;
   }));
-  return snapshot('composer',[projectId,design.id],name,grid,palette);
+  return finish(grid,palette);
 }
 
 export function colorAt(chart:KnitChart, y:number, x:number, face:Face) {
   if (!chart.yarns || face === 'Combined') return chart.palette[chart.grid[y][x]]?.hex;
   const back = face === 'Side B';
   const pair = pairs[chart.grid[y][back ? chart.meta.width-1-x : x]];
+  if (!pair) return undefined;
   return (back ? pair.back : pair.front) === 'MC' ? chart.yarns.mc : chart.yarns.cc;
 }
 
@@ -129,17 +141,25 @@ export function validMeta(m:KnitMeta) {
 
 export function readKnit(data:unknown):KnitChart {
   const c = data as KnitChart;
-  if (c?.version !== 1 || !validMeta(c.meta)) throw new Error('Unsupported Knit chart.');
+  if ((c?.version !== 1 && c?.version !== 2) || !validMeta(c.meta)) throw new Error('Unsupported Knit chart.');
   const {width,height} = c.meta;
   const box = c.repeat;
   if (!Array.isArray(c.palette) || !c.palette.every(p => p && hex(p.hex) && typeof p.label === 'string')
     || c.meta.double !== !!c.yarns || (c.yarns && (c.palette.length !== 4 || !hex(c.yarns.mc) || !hex(c.yarns.cc)))
     || !Array.isArray(c.grid) || c.grid.length !== height || !c.grid.every(row => Array.isArray(row) && row.length === width &&
-      row.every(i => Number.isInteger(i) && i >= (c.yarns ? 0 : TRANSPARENT) && i < c.palette.length))
+      row.every(i => Number.isInteger(i) && i >= (c.version===2 ? NO_STITCH : c.yarns ? 0 : TRANSPARENT) && i < c.palette.length))
     || !Array.isArray(c.columns) || c.columns.length !== width || !c.columns.every(Number.isSafeInteger)
     || !c.symbols || !Object.entries(c.symbols).every(([k,v]) => Number.isInteger(+k) && +k>=0 && +k<width*height && SYMBOLS.includes(v))
     || (box !== null && (!box || ![box.left,box.right,box.top,box.bottom].every(Number.isInteger)
       || box.left<0 || box.left>box.right || box.right>=width || box.top<0 || box.top>box.bottom || box.bottom>=height)))
     throw new Error('Invalid Knit chart.');
+  if (c.version===2) {
+    if (!c.triangle || c.meta.source!=='composer' || c.meta.direction==='round'
+      || c.meta.first!==1 || c.meta.step!==1 || box!==null || Object.keys(c.symbols).length
+      || !validKnitTriangle(c.triangle,c.grid,width,NO_STITCH))
+      throw new Error('Invalid triangle chart.');
+  } else if (c.triangle!==undefined) {
+    throw new Error('Invalid triangle chart.');
+  }
   return c;
 }

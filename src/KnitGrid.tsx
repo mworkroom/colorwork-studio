@@ -2,6 +2,7 @@ import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { Glyph } from './glyphs';
 import { colorAt, NO_STITCH, type Face, type KnitChart } from './knit';
 import { readsFromRight } from './knitSequence';
+import { knitRow } from './knitTriangle';
 import { clamp, followRow, highlighters, maxZoom, rowLayout, snapMarker, type ViewOptions } from './knitView';
 
 type GridProps = {
@@ -14,17 +15,29 @@ type GridProps = {
 const Stitches = memo(function Stitches({chart,y,cell,face}:{chart:KnitChart;y:number;cell:number;face:Face}) {
   const paths = new Map<string,string>();
   const marks = [];
-  for (const [x,index] of chart.grid[y].entries()) {
-    const fill = colorAt(chart,y,x,face) ?? '#eef1f3';
+  const {triangle,meta:{width,height}}=chart;
+  const offset=height-1-y;
+  const row=triangle && knitRow(triangle,width,offset);
+  const back=face==='Side B';
+  for (let x=0;x<width;x++) {
+    const col=back ? width-1-x : x;
+    const index=chart.grid[y][col];
+    const change=row && col>=row.change && col<row.change+Math.abs(row.delta);
+    const border=row && col>=row.left && col<row.right && (col<row.from || col>=row.to);
+    const fill = change ? '#f6c270' : border ? '#42847a' : colorAt(chart,y,x,face) ?? (row?'#d5dce2':'#eef1f3');
     paths.set(fill,(paths.get(fill) ?? '')+'M'+x*cell+' 0h'+cell+'v'+cell+'h-'+cell+'Z');
     const kind = chart.symbols[y*chart.meta.width+x];
     if (kind) marks.push(<Glyph key={x} kind={kind} x={x*cell} size={cell}/>);
-    if (index === NO_STITCH) marks.push(<path key={x} stroke="#67757c" strokeWidth={1.6}
+    if (row && change) marks.push(<path key={x} stroke="#422500" strokeWidth={Math.max(1,cell*.12)}
+      d={'M'+(x+.2)*cell+' '+cell*.5+'h'+cell*.6+(row.delta>0?'m-'+cell*.3+' -'+cell*.3+'v'+cell*.6:'')}/>);
+    if (!row && index === NO_STITCH) marks.push(<path key={x} stroke="#67757c" strokeWidth={1.6}
       d={'M'+(x+.29)*cell+' '+cell*.29+'l'+cell*.42+' '+cell*.42+'m0 -'+cell*.42+'l-'+cell*.42+' '+cell*.42}/>);
   }
   return <>
     {Array.from(paths,([fill,d]) => <path key={fill} fill={fill} d={d} stroke={cell>=8?'#828c9577':'none'}/>)}
     {marks}
+    {row && row.edges.length>0 && <path stroke="#9954d5" strokeWidth={Math.min(2,cell/3)} strokeDasharray="4 2"
+      d={row.edges.map(edge=>'M'+(back?width-edge:edge)*cell+' 0v'+cell).join('')}/>}
   </>;
 });
 
@@ -132,7 +145,7 @@ export function KnitGrid({chart,face,active,choose,view,change,covered,recenter,
   },[min,change]);
 
   const axis = <svg width={span} height={32} className="knit-axis">
-    {chart.columns.map((n,x) => (width-1-x)%stride === 0 &&
+    {(chart.triangle && face==='Side B' ? chart.columns.slice().reverse() : chart.columns).map((n,x) => (width-1-x)%stride === 0 &&
       <text key={x} x={margin+(x+.5)*cell} y={16}>{n}</text>)}
   </svg>;
   return <div ref={ref} className="knit-scroll"
@@ -174,6 +187,15 @@ export function KnitGrid({chart,face,active,choose,view,change,covered,recenter,
               {numbered && (!combined || fromRight) && <text x={span-margin/2} y={cell/2}>{label(y)}</text>}
             </g>;
           })}
+          {chart.triangle && <g pointerEvents="none" transform={'translate('+margin+',0)'}>
+            {chart.triangle.turn>=height-end && chart.triangle.turn<=height-start &&
+              <path stroke="#2887d9" strokeWidth={2} d={'M0 '+(height-start-chart.triangle.turn)*cell+'h'+width*cell}/>}
+            {chart.triangle.sections.map(({first},i)=>{
+              const at=height-first+1-start;
+              return i>0 && at>=0 && at<=end-start && <path key={first} stroke="#cd528c" strokeDasharray="7 4"
+                strokeWidth={2} d={'M0 '+at*cell+'h'+width*cell}/>;
+            })}
+          </g>}
         </svg>
         {repeat && <div className="knit-repeat" style={{left:margin+repeat.left*cell,top:repeat.top*cell,
           width:(repeat.right-repeat.left+1)*cell,height:(repeat.bottom-repeat.top+1)*cell}}/>}

@@ -40,9 +40,10 @@ function YarnStrip({runs}:Pick<Sequence,'runs'>) {
     {scroll && <button style={{width:button}} aria-label="Earlier colors" disabled={!edges.left} onClick={() => page(-1)}>‹</button>}
     <div className="knit-track" ref={track} onScroll={measure}>
       <ol aria-label="Knitting order" style={{gap}}>
-        {runs.map(({color,count,symbol},i) => {
+        {runs.map(({color,count,symbol,boundary},i) => {
           const ink = yarnInk(color);
-          return <li key={i} style={{width:tile,backgroundColor:color,color:ink}} aria-label={color+' · '+(symbol ?? count)}>
+          return <li key={i} data-boundary={boundary} style={{width:tile,backgroundColor:color,color:ink}}
+            aria-label={(boundary?'Repeat boundary · ':'')+color+' · '+(symbol ?? count)}>
             {symbol ? <><Glyph kind={symbol} size={24} stroke={ink} halo={false}/><span>{symbol}</span></> : count}
           </li>;
         })}
@@ -84,15 +85,15 @@ export function KnitSequenceGuide({guide,offset,repeats,setRepeats}:Props) {
   const {runs,inBox,stitches,double} = guide;
   const count = knitCount(stitches,double,true);
   return <>
-    {runs.length ? <YarnStrip key={offset} runs={runs}/> : <div className="knit-no-stitches">No stitches</div>}
-    <div className="knit-totals">
+    {runs.length ? <YarnStrip key={offset} runs={runs}/> : <div className="knit-no-stitches">{guide.row?'No body stitches':'No stitches'}</div>}
+    {!guide.row && <div className="knit-totals">
       {inBox ? <button aria-label="Edit repeat count" onClick={() => setEditing(true)} aria-haspopup="dialog">
         Repeat · {count} × {repeats} = <b>{knitCount(stitches*repeats,double,true)}</b>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/>
         </svg>
       </button> : <span>Full row · <b>{count}</b></span>}
-    </div>
+    </div>}
     {editing && <RepeatDialog guide={guide} repeats={repeats} close={() => setEditing(false)}
       save={value => { setRepeats(value); setEditing(false); }}/>}
   </>;

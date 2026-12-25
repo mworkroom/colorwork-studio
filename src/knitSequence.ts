@@ -1,5 +1,6 @@
 import { colorAt, type KnitChart, type Direction } from './knit.ts';
 import type { SymbolKind } from './model.ts';
+import { knitRow } from './knitTriangle.ts';
 
 export function readsFromRight(direction:Direction,offset:number) {
   return direction === 'round' || (direction === 'right') === (offset%2 === 0);
@@ -19,6 +20,7 @@ export type Run = {
   color:string;
   count:number;
   symbol?:SymbolKind;
+  boundary?:boolean;
 };
 
 export function sequence(chart:KnitChart,offset:number) {
@@ -26,8 +28,10 @@ export function sequence(chart:KnitChart,offset:number) {
   const y = meta.height-1-offset;
   const fromRight = readsFromRight(meta.direction,offset);
   const inBox = !!repeat && y >= repeat.top && y <= repeat.bottom;
-  const left = inBox ? repeat.left : 0;
-  const end = inBox ? repeat.right+1 : meta.width;
+  const row=chart.triangle && knitRow(chart.triangle,meta.width,offset);
+  const left = inBox ? repeat.left : row?.from ?? 0;
+  const end = inBox ? repeat.right+1 : row?.to ?? meta.width;
+  const edges=new Set(row?.edges);
   const runs:Run[] = [];
   let stitches = 0;
   // The two boundaries describe one set. Never join its last run to the next set.
@@ -40,13 +44,15 @@ export function sequence(chart:KnitChart,offset:number) {
     const color = hex.toUpperCase();
     const symbol = chart.symbols[y*meta.width+x];
     const last = runs.at(-1);
+    const boundary=edges.has(fromRight ? x+1 : x);
     if (symbol) runs.push({color,symbol,count:1});
+    else if (boundary) runs.push({color,count:1,boundary:true});
     else if (last && !last.symbol && last.color === color) last.count++;
     else runs.push({color,count:1});
     // Each supported symbol produces one stitch, including SSK and K2tog.
     stitches++;
   }
-  return {inBox,runs,stitches,double:meta.double};
+  return {inBox,runs,stitches,double:meta.double,row};
 }
 
 export type Sequence = ReturnType<typeof sequence>;

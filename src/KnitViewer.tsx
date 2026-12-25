@@ -7,6 +7,38 @@ import { clamp, highlighters, markerDefaults, maxZoom, snapMarker, viewOptions, 
 import { directions, includesRow, knitCount, type Face, type KnitChart } from './knit';
 import { deviceRow, type DeviceItem } from './knitOffline';
 import { KnitConflict, type KnitShelf } from './knitShelf';
+import { knitRow } from './knitTriangle';
+
+function Shaping({chart,offset,face}:{chart:KnitChart;offset:number;face:Face}) {
+  const t=chart.triangle!;
+  const {width,double}=chart.meta;
+  const {before,after,delta,body,period,full,leftPart,rightPart}=knitRow(t,width,offset);
+  const parts=readsFromRight(chart.meta.direction,offset) ? [rightPart,leftPart] : [leftPart,rightPart];
+  const edge=(t.fixed==='right') !== (face==='Side B') ? 'left' : 'right';
+  let section=t.sections[0];
+  for (const next of t.sections) {
+    if (next.first>offset+1) break;
+    section=next;
+  }
+  const action=delta>0?'Increase '+delta:delta<0?'Decrease '+(-delta):'Plain';
+  const phase=offset+1===t.turn?'Turn after this row':offset===t.turn?'Return':null;
+  return <div className="knit-shaping">
+    <div>
+      <span>{section.name} · {offset+2-section.first} · {offset%2?'WS':'RS'}</span>
+      {phase && <strong>{phase}</strong>}
+      <b>{action}{delta!==0 && ' on '+edge} · {delta!==0 && before+' → '}{knitCount(after,double,true)}</b>
+    </div>
+    <div>
+      <span>Body {knitCount(body,double,true)}{period && body>0 && <>
+        {full>0 && <> · {full} × {period.span}</>}
+        {leftPart && rightPart ? ' · Ends '+parts.join(' + ') :
+          leftPart+rightPart>0 && (full?' + '+(leftPart+rightPart):' · Partial')}
+      </>}</span>
+      {t.border>0 && <span>Border {t.border} per edge</span>}
+      {t.cord>0 && <span>I-cord +{t.cord*2} sts</span>}
+    </div>
+  </div>;
+}
 
 type Props = {shelf:KnitShelf; item:DeviceItem; chart:KnitChart; close:()=>void};
 
@@ -37,7 +69,7 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
   const latest = useRef(row);
   const writing = useRef(false);
   const offset = (row-meta.first)/meta.step;
-  const fromRight = readsFromRight(meta.direction,offset);
+  const fromRight = readsFromRight(meta.direction,offset) !== (!!chart.triangle && face==='Side B');
   const guide = useMemo(() => view.collapsed || face !== 'Combined' ? null : sequence(chart,offset),
     [chart,offset,view.collapsed,face]);
 
@@ -152,6 +184,7 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
         </div>
         {guide && <KnitSequenceGuide guide={guide} offset={offset} repeats={view.repeats}
           setRepeats={repeats => change({repeats})}/>}
+        {chart.triangle && !view.collapsed && <Shaping chart={chart} offset={offset} face={face}/>}
       </div>
     </div>
     {settings && <Dialog title="Chart view" close={() => setSettings(false)}>
@@ -183,6 +216,7 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
             })}
           </div>)}
           <p>Drag a line between columns. Markers do not change the color sequence.</p>
+          {chart.triangle && <p>Purple dashes separate repeats. Blue marks the turn and pink dashes separate sections. Gold shows shaping and green shows borders.</p>}
         </section>
         <section><h3>Row guide</h3>
           <div className="knit-choices">

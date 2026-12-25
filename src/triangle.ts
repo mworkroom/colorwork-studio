@@ -126,6 +126,18 @@ export function triangleSize(t: Triangle, gauge: Gauge) {
     lastIncrease: inc.first + (countAt(inc,rise)-1)*inc.every, firstDecrease: turn + dec.first };
 }
 
+// Composer and frozen Knit rows share the same half-open body interval.
+export function rowGeometry(t: Pick<Triangle,'fixed'|'border'|'cord'>, width:number, after:number, delta:number) {
+  const left = t.fixed === 'left' ? 0 : width-after;
+  const right = left+after;
+  const symbols = Math.abs(delta);
+  const change = t.fixed === 'left' ? right-t.border-symbols : left+t.border;
+  const from = left+t.border+(t.fixed === 'left' ? 0 : symbols);
+  const to = right-t.border-(t.fixed === 'left' ? symbols : 0);
+  return { before:after-delta, delta, after, left, right, change, from, to,
+    body:to-from, border:2*t.border, cord:2*t.cord };
+}
+
 export function triangleRows(t: Triangle, gauge: Gauge) {
   const { width, height, turn, plainAtTurn } = triangleSize(t,gauge);
   let count = t.start;
@@ -135,16 +147,8 @@ export function triangleRows(t: Triangle, gauge: Gauge) {
     const offset = (rising ? row : row-turn) - rule.first;
     const plain=plainAtTurn && row===turn;
     const delta = !plain && offset >= 0 && offset % rule.every === 0 ? (rising ? 1 : -1)*rule.amount : 0;
-    const before = count;
     count += delta;
-    const left = t.fixed === 'left' ? 0 : width-count;
-    const right = left+count;
-    const symbols = Math.abs(delta);
-    const change = t.fixed === 'left' ? right-t.border-symbols : left+t.border;
-    const from = left+t.border+(t.fixed === 'left' ? 0 : symbols);
-    const to = right-t.border-(t.fixed === 'left' ? symbols : 0);
-    return { row, before, delta, after:count, left, right, change, from, to,
-      body:to-from, border:2*t.border, cord:2*t.cord };
+    return { row, ...rowGeometry(t,width,count,delta) };
   });
 }
 
