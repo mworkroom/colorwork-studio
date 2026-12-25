@@ -11,7 +11,7 @@ import { useDocumentFolder, useDocuments, type useMotifs } from './motifStorage'
 import { downloadBlob, fileSafeName } from './storage';
 import {
   currentDesign, duplicateDesign, frontOutline, layerBounds, layerHeight, layerWarning, matchMonochrome, measures, newLayer,
-  newProject, panelCanvas, positionInPanel, readScarf, rebaseCustom, sectionBackground, transformLayer, turnPlacement, updateDesign, type Design, type Layer,
+  newProject, panelCanvas, positionInPanel, projectForComposer, readScarf, rebaseCustom, sectionBackground, transformLayer, turnPlacement, updateDesign, type Design, type Layer,
 } from './scarf';
 import { panelNames, panelSize, sectionKeys, type Panel, type Section } from './workspace';
 import { ScarfBoard, type BoardHandle } from './ScarfBoard';
@@ -35,7 +35,7 @@ export default function Composer({ active, library }: Props) {
   const docs = useDocuments('colorwork-studio:scarves:v1', 'colorwork-studio-current-scarf', readScarf);
   const [empty, setEmpty] = useState(() => newProject('scarf'));
   const backup = useDocumentFolder(docs.current, 'scarf');
-  const project = docs.current ?? empty;
+  const project = useMemo(() => projectForComposer(docs.current ?? empty), [docs.current, empty]);
   const design = currentDesign(project);
   const triangle = useMemo(()=>design.triangle && triangleSize(design.triangle,design.gauge),[design.triangle,design.gauge]);
   const [bandId,chooseBand] = useState('');

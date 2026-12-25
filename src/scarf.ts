@@ -90,6 +90,18 @@ export function currentDesign(project: Scarf) {
   return project.designs.find(d => d.id === project.activeId)!;
 }
 
+// Apply today's flat-knitting default to the working design only. Keep the
+// original document intact for storage conflict checks and cloud comparisons.
+export function projectForComposer(project: Scarf): Scarf {
+  const design = currentDesign(project);
+  const t = design.triangle;
+  if (!t || t.alignTurn !== undefined || t.decrease || t.increase.every % 2 !== 0) return project;
+  const aligned = shapeDesign(design, { ...t, alignTurn: true }, design.gauge);
+  // A nearest-length search must not silently choose a different peak.
+  if (aligned.width !== design.width || (aligned.height !== design.height && aligned.height !== design.height + 1)) return project;
+  return updateDesign(project, aligned);
+}
+
 export function updateDesign(project: Scarf, design: Design) {
   // The version covers all designs, even when undoing or editing a different one.
   const version = project.version === 7 || design.layers.some(l=>l.protection) ? 7

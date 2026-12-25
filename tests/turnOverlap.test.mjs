@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { triangleSize, triangleRows, shapeDesign } from '../src/triangle.ts';
-import { currentDesign, newProject, newLayer, readScarf, repeatedGrid, transformLayer, turnPlacement, updateDesign } from '../src/scarf.ts';
+import { currentDesign, newProject, newLayer, projectForComposer, readScarf, repeatedGrid, transformLayer, turnPlacement, updateDesign } from '../src/scarf.ts';
 import { blankGrid, createMotif } from '../src/motif.ts';
 import { defaultRepeat, editPlacement, groupRepeat, minRowGap, ungroup } from '../src/repeatEditing.ts';
 import { placements, placementAt } from '../src/placementRepeat.ts';
@@ -43,14 +43,47 @@ test('length nearest fit, section offset, WS starts and custom decreases use the
   assert.equal(triangleSize({...shape,increase:{...shape.increase,every:3}},gauge).plainAtTurn,0);
 });
 
-test('old files retain their original rows until alignment is applied and saved',()=>{
+test('stored documents remain unchanged when Composer aligns the working copy',()=>{
   const old=reopen(shapeDesign(base,{...shape,alignTurn:undefined},gauge));
   assert.equal(old.height,50);
   assert.equal(triangleRows(old.triangle,gauge)[25].delta,-1);
-  const aligned=reopen(shapeDesign(old,{...old.triangle,alignTurn:true},gauge));
+  const stored=updateDesign(project,old);
+  const aligned=reopen(currentDesign(projectForComposer(stored)));
+  assert.equal(currentDesign(stored).height,50);
+  assert.equal(old.triangle.alignTurn,undefined);
   assert.deepEqual([aligned.width,aligned.height],[old.width,51]);
   assert.equal(triangleRows(aligned.triangle,gauge)[25].delta,0);
   assert.throws(()=>reopen({...old,triangle:{...old.triangle,alignTurn:'false'}}),/Invalid design/);
+});
+
+test('existing 145-row rise opens with a plain 146 and first decrease at 147, exactly once',()=>{
+  for (const lock of [{size:'repeats',unit:145,target:1},{size:'length',target:72.5}]) {
+    const t={...shape,...lock,alignTurn:undefined};
+    const original=shapeDesign(base,t,gauge);
+    assert.deepEqual(triangleRows(t,gauge).slice(144,147).map(r=>r.delta),[1,-1,0]);
+    const saved=updateDesign(project,original);
+    const opened=projectForComposer(readScarf(JSON.parse(JSON.stringify(saved))));
+    const d=currentDesign(opened);
+    assert.deepEqual([d.height,d.width],[291,original.width]);
+    const rows=triangleRows(d.triangle,d.gauge);
+    assert.deepEqual(rows.slice(142,149).map(r=>r.delta),[1,0,1,0,-1,0,-1]);
+    assert.equal(rows[145].after,rows[144].after);
+    assert.equal(rows.at(-1).after,t.start);
+    assert.equal(triangleSize(d.triangle,d.gauge).turn,146);
+    const reloaded=readScarf(JSON.parse(JSON.stringify(opened)));
+    assert.equal(projectForComposer(reloaded),reloaded);
+  }
+});
+
+test('opening a design respects separate rules and explicit opt-outs, without adding a second plain row',()=>{
+  for (const fields of [{alignTurn:false},{alignTurn:undefined,decrease:{...shape.increase}}]) {
+    const stored=updateDesign(project,shapeDesign(base,{...shape,...fields},gauge));
+    assert.equal(projectForComposer(stored),stored);
+  }
+  const even=shapeDesign(base,{...shape,unit:146,alignTurn:undefined},gauge);
+  const d=currentDesign(projectForComposer(updateDesign(project,even)));
+  assert.equal(d.height,292);
+  assert.equal(triangleSize(d.triangle,gauge).firstDecrease,147);
 });
 
 const unit={x:0,bottom:0,width:9,height:10};

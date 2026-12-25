@@ -18,8 +18,11 @@ export function StartControl({design,apply}: {design:Design; apply:(d:Design)=>v
   const t = design.triangle!;
   const unit = design.doubleKnit ? 'pairs' : 'sts';
   const size=triangleSize(t,design.gauge);
-  const mismatch=!t.decrease && t.increase.every%2===0 && size.turn%2===1;
-  const aligned=mismatch ? previewShape(design,{...t,alignTurn:true}) : undefined;
+  const mismatch=t.increase.every%2===0 && (t.decrease ?? t.increase).every%2===0
+    && size.lastIncrease%2!==size.firstDecrease%2;
+  const aligned=mismatch ? previewShape(design,t.decrease
+    ? {...t,decrease:{...t.decrease,first:t.decrease.first+1}}
+    : {...t,alignTurn:true}) : undefined;
   const lock = t.size === 'width' ? 'Width · '+t.target+' '+unit
     : t.size === 'length' ? 'Length · '+Number(t.target.toFixed(2))+' cm' : 'Repeats · '+t.target+' × '+t.unit+' + '+t.remainder;
   function step(delta:number) {
@@ -37,10 +40,14 @@ export function StartControl({design,apply}: {design:Design; apply:(d:Design)=>v
   return <div className="tri-start">
     <span>{lock}</span>
     <div className="sc-group">{step(-1)}<strong>Start {t.start} {unit}</strong>{step(1)}</div>
+    {!!size.plainAtTurn && <div className="tri-peak">
+      Row {size.turn} plain<br/>First decrease {size.firstDecrease}
+    </div>}
     {mismatch && <div className="tri-align">
       <span>Decreases start on the opposite side at row {size.firstDecrease}.</span>
-      {aligned?.design && aligned.size ? <button type="button" className="secondary-button"
-        onClick={()=>apply(aligned.design!)}>Align decreases · {aligned.size.height} rows</button>
+      {aligned?.design && aligned.size && aligned.size.turn-aligned.size.plainAtTurn===size.turn
+        && aligned.size.firstDecrease===size.firstDecrease+1 ? <button type="button" className="secondary-button"
+        onClick={()=>apply(aligned.design!)}>First decrease on row {aligned.size.firstDecrease} · {aligned.size.height} rows</button>
         : <span>Review shape settings.</span>}
     </div>}
   </div>;

@@ -13,6 +13,7 @@
 .tri-start{padding:12px;background:#eef4f9;border-radius:8px;color:#204d6e;margin-bottom:18px;font-size:14px;overflow-wrap:anywhere}
 .tri-start .sc-group{margin-top:8px;justify-content:space-between;font-size:15px}
 .tri-align{display:grid;gap:8px;margin-top:10px;line-height:1.45;color:#86430b}
+.tri-peak{margin-top:8px;line-height:1.45}
 .tri-start .tri-align button{white-space:normal;height:auto;padding:7px;font-size:14px}
 .tri-start .sc-group button{min-width:36px}
 @media(min-width:1180px) and (max-width:1380px){
