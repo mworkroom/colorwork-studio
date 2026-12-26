@@ -14,7 +14,7 @@ function YarnName({y}:{y:Picked}) {
     <span><strong>{y.name}</strong><small>{y.hex}{y.meters?' · '+y.meters+' m/100g':''}</small></span>
   </span>;
 }
-function YarnForm({initial,color,done,cancel}:{initial?:Yarn;color?:string;done:(item:Yarn)=>void;cancel:()=>void}) {
+export function YarnForm({initial,color,done,cancel}:{initial?:Yarn;color?:string;done:(item:Yarn)=>void;cancel:()=>void}) {
   const [hex,setHex]=useState(initial?.hex??color??'#18395B');
   const [name,setName]=useState(initial?.name??'');
   const value=(hex.startsWith('#')?hex:'#'+hex).toUpperCase();
@@ -25,7 +25,6 @@ function YarnForm({initial,color,done,cancel}:{initial?:Yarn;color?:string;done:
     done({format:'colorwork-yarn',version:1,id:initial?.id??crypto.randomUUID(),updatedAt:Date.now(),
       name:name.trim(),hex:value,...(meters?{meters}:{})});
   }}>
-    <strong>{initial?'Edit yarn':'New yarn'}</strong>
     <label>Yarn name<input autoFocus required value={name} onChange={e=>setName(e.target.value)}/></label>
     <div className="cw-fields">
       <label>HEX<span className="y-color">
@@ -45,51 +44,41 @@ type PickProps = {
   way:Way; index:number; suffix:string; slot:Slot; value:Choice; inherited:boolean;
   apply:(choice:Choice|undefined,only:boolean,keepColors:boolean)=>void;
 };
-export function YarnLibrary({library,close,pick}:{library:Library;close:()=>void;pick?:PickProps}) {
+export function YarnLibrary({library,close,pick}:{library:Library;close:()=>void;pick:PickProps}) {
   const [query,setQuery]=useState('');
-  const [archived,setArchived]=useState(false);
-  const [editing,setEditing]=useState<Yarn|'new'>();
+  const [editing,setEditing]=useState(false);
   const [only,setOnly]=useState(false);
   const [keepColors,setKeepColors]=useState(false);
-  const [selected,setSelected]=useState<Choice|undefined>(pick?.value);
-  const [strands,setStrands]=useState(typeof pick?.value==='object'?String(pick.value.strands??''):'');
-  const filtered=library.items.filter(y=>!!y.archived===archived &&
+  const [selected,setSelected]=useState<Choice|undefined>(pick.value);
+  const [strands,setStrands]=useState(typeof pick.value==='object'?String(pick.value.strands??''):'');
+  const filtered=library.items.filter(y=>!y.archived &&
     (y.name+' '+y.hex).toLowerCase().includes(query.trim().toLowerCase()));
   const count=Number(strands);
   const invalid=!!strands && !(Number.isSafeInteger(count)&&count>0);
-  const end=pick && !pick.suffix ? endOfRun(pick.way,pick.index,pick.slot) : pick?.index;
+  const end=!pick.suffix ? endOfRun(pick.way,pick.index,pick.slot) : pick.index;
   const length=typeof selected==='object' && !invalid ? lengthPer100g({...selected,strands:count}) : undefined;
-  const role=pick?.slot.startsWith('mc')?'mc':'cc';
-  const effective=selected??(pick&&resolveMixes(pick.way)[pick.index-1]?.[pick.slot]);
-  const changesColor=pick && !pick.suffix && pick.slot.endsWith('Base') && typeof effective==='object' &&
+  const role=pick.slot.startsWith('mc')?'mc':'cc';
+  const effective=selected??(resolveMixes(pick.way)[pick.index-1]?.[pick.slot]);
+  const changesColor=!pick.suffix && pick.slot.endsWith('Base') && typeof effective==='object' &&
     (typeof pick.value!=='object'||pick.value.id!==effective.id||pick.value.hex!==effective.hex);
   const choose=(y:Picked)=>{setSelected(snapshot(y));};
-  return <Dialog title={pick?'Band '+(pick.index+1)+pick.suffix+' · '+slotNames[pick.slot]:'Yarn Library'} close={close}>
-    {editing?<YarnForm initial={editing==='new'?undefined:editing} color={pick?.way.bands[pick.index][role]}
-      cancel={()=>setEditing(undefined)} done={item=>{
-        library.save(item);setEditing(undefined);setQuery('');setArchived(false);
-        if(pick)choose(item);
+  return <Dialog title={editing?'New yarn':'Band '+(pick.index+1)+pick.suffix+' · '+slotNames[pick.slot]} close={close}>
+    {editing?<YarnForm color={pick.way.bands[pick.index][role]}
+      cancel={()=>setEditing(false)} done={item=>{
+        library.save(item);setEditing(false);setQuery('');
+        choose(item);
       }}/>:<div className="y-library">
       <div className="cw-between">
         <input type="search" placeholder="Search name or HEX" aria-label="Search yarns" value={query} onChange={e=>setQuery(e.target.value)}/>
-        <button disabled={library.loading} onClick={()=>setEditing('new')}>+ Yarn</button>
+        <button disabled={library.loading} onClick={()=>setEditing(true)}>+ Yarn</button>
       </div>
-      {!pick&&<div className="cw-between">
-        <strong>{filtered.length} {archived?'archived':'saved'} {filtered.length===1?'yarn':'yarns'}</strong>
-        <button onClick={()=>setArchived(!archived)}>{archived?'Show active':'Archived'}</button>
-      </div>}
       {library.status&&<small role={library.failed?'alert':'status'}>{library.failed?'Could not save the library in this browser.':library.status}</small>}
       <div className="y-results">
-        {!filtered.length&&<p>{library.loading?'Loading…':query?'No matching yarns.':archived?'No archived yarns.':'Add a yarn to use it across projects.'}</p>}
+        {!filtered.length&&<p>{library.loading?'Loading…':query?'No matching yarns.':'Add a yarn to use it across projects.'}</p>}
         {filtered.map(y=><div key={y.id} className="y-result">
-          {pick?<button aria-pressed={typeof selected==='object'&&samePick(snapshot(selected),snapshot(y))} onClick={()=>choose(y)}><YarnName y={y}/></button>:
-            <><YarnName y={y}/><div className="cw-between">
-              {!archived&&<button onClick={()=>setEditing(y)}>Edit</button>}
-              <button onClick={()=>library.save({...y,archived:!archived})}>{archived?'Restore':'Archive'}</button>
-            </div></>}
+          <button aria-pressed={typeof selected==='object'&&samePick(snapshot(selected),snapshot(y))} onClick={()=>choose(y)}><YarnName y={y}/></button>
         </div>)}
       </div>
-      {pick&&<>
         {pick.inherited&&<small>Currently follows the band above. Apply a yarn to start a new entry here.</small>}
         <div className="segmented y-states">
           {pick.index>0&&!pick.suffix&&<button className={selected===undefined?'active':''} onClick={()=>setSelected(undefined)}>Follow above</button>}
@@ -103,7 +92,7 @@ export function YarnLibrary({library,close,pick}:{library:Library;close:()=>void
             <span className="y-length">{invalid?'Enter a whole number above 0.':length?Number(length.toFixed(2))+' m/100g':''}</span>
           </div>
         </>}
-        {end!==undefined && end>pick.index && <label className="y-scope">Apply to
+        {end>pick.index && <label className="y-scope">Apply to
           <select aria-label="Apply to" value={only?'one':'run'} onChange={e=>setOnly(e.target.value==='one')}>
             <option value="run">Bands {pick.index+1}–{end+1} · until next change</option>
             <option value="one">Band {pick.index+1} only</option>
@@ -117,7 +106,6 @@ export function YarnLibrary({library,close,pick}:{library:Library;close:()=>void
           <button className="primary-button" disabled={typeof selected==='object'&&invalid} onClick={()=>{
             pick.apply(typeof selected==='object'?snapshot(selected,count):selected,only,!!changesColor&&keepColors);close();
           }}>Apply</button></footer>
-      </>}
     </div>}
   </Dialog>;
 }

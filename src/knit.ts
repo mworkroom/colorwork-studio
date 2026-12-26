@@ -6,7 +6,7 @@ import { freezeTriangle, validKnitTriangle, type KnitTriangle } from './knitTria
 
 export const directions = {round:'In the round', right:'Flat · start right', left:'Flat · start left'};
 export type Direction = keyof typeof directions;
-export const sources = {recolor:'Recolor', motif:'Motif editor', composer:'Composer'};
+export const sources = {recolor:'Recolor', motif:'Motif editor', composer:'Projects'};
 type Source = keyof typeof sources;
 type Color = {hex:string; label:string};
 export const NO_STITCH = -1;

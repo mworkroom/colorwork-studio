@@ -50,7 +50,7 @@ export async function signIn() {
 export function restoreWorkspace() {
   const hash = sessionStorage.getItem(returnKey);
   sessionStorage.removeItem(returnKey);
-  if (hash === '#recolor' || hash === '#composer' || hash === '#motifs' || hash === '#knit') {
+  if (hash && ['#recolor','#motifs','#knit','#yarn','#projects','#composer','#colorways','#projects/design','#projects/colorways'].includes(hash)) {
     history.replaceState(null, '', location.pathname + hash);
   }
 }

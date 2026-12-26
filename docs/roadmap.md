@@ -4,9 +4,9 @@
 
 ## 다음 세션에서 시작할 곳
 
-**다음 개발은 [Phase 7 기획서](colorways-yoke.md)의 7D다.** 7A 편물 미리보기, 7B 반복 배색과 7C 실 조합 기록을 로컬 구현했다. 5E에서 실제 뜨개 중 발견하는 문제는 개별 수정으로 다룬다.
+**다음 개발은 [Phase 7 기획서](colorways-yoke.md)의 7D다.** 7C-2에서 Yarn을 전역 메뉴로 옮기고 기존 Composer와 Colorways를 Projects에서 열도록 통합했다. 5E에서 실제 뜨개 중 발견하는 문제는 개별 수정으로 다룬다.
 
-1. `git status -sb`와 최근 커밋, [7C 검증 결과](devlog/2026-12-27.md)를 확인한다. 배포 전 [Colorways](../supabase/migrations/20261226150000_colorways.sql)와 [Yarn Library](../supabase/migrations/20261226165000_yarn_library.sql) 순으로 운영 DB 적용 여부를 점검한다. PC와 iPad 간 실 저장, 조합·메모 수정과 재열람을 확인한다.
+1. `git status -sb`와 최근 커밋, [7C 검증 결과와 동기화 복구 기록](devlog/2026-12-27.md)을 확인한다. 운영 DB에 Colorways와 Yarn Library 저장을 허용했고 실제 저장까지 확인했다. PC와 iPad 간 조합·메모 수정과 재열람은 별도 확인한다.
 2. 7D에서 스웨터·베스트 마스크와 부위별 고무단 색을 지원한다. 소매 길이를 조절해도 몸판 배색과 실 조합이 유지되어야 한다.
 
 이전 개발 로그에서 4D로 계획한 전체 백업은 이번 계획에서 **4G**로 옮겼다. 4D~4F에서 저장 형식, 로그인, 클라우드 자동 저장을 먼저 정한다.
@@ -51,8 +51,9 @@
 | 6F | 더블니팅 양면, 완성 미리보기와 PDF·PNG | `d32149b` |
 | 6G | Knit 전달, 오프라인과 통합 검증 | `9bddb64`, Chrome 모의 서버 검증 |
 | 7A | 사각형 편물과 공통 코 방향 미리보기 | 로컬 구현, Chrome 모의 서버 검증 |
-| 7B | Colorways 반복 배색과 배색안 비교 | 로컬 구현, Chrome 모의 서버 검증, 운영 DB 적용 전 |
-| 7C | Yarn Library, Yarn Chart와 Supabase 동기화 | 로컬 구현, Chrome 모의 서버 검증, 운영 DB 적용 전 |
+| 7B | Colorways 반복 배색과 배색안 비교 | 운영 DB에서 Spot 배색안 두 개 저장 확인 |
+| 7C | Yarn Library, Yarn Chart와 Supabase 동기화 | 운영 DB에서 실 저장 확인, 실기기 간 검증 대기 |
+| 7C-2 | 전역 Yarn과 통합 Projects | 로컬 구현, 기존 저장 형식과 링크 유지 |
 | 7D | 의류 마스크, 고무단과 소매 | 다음 개발 |
 | 7E | Recolor 차트 전달, 원형 Yoke와 탑다운 변환, Knit 연동 | 계획 |
 
@@ -111,6 +112,7 @@
 **구현과 검증 상태**
 
 - [접근 정책 SQL](../supabase/migrations/20261221203847_colorwork_access.sql)을 공용 프로젝트에 직접 적용했다. 원격 마이그레이션 이력에는 등록되지 않았으므로 일괄 `db push` 전에 대조한다. 허용 계정 1개는 관리 권한으로 `colorwork_access`에 별도 등록했다.
+- [Colorways](../supabase/migrations/20261226150000_colorways.sql)와 [Yarn Library](../supabase/migrations/20261226165000_yarn_library.sql)의 운영 적용 이력은 각각 `20261226171843_colorwork_allow_colorways`, `20261226171852_colorwork_allow_yarn_library`다. 로컬 파일과 시각이 다르다. 두 변경은 이미 적용했으므로 구버전 제약을 재실행하지 않는다.
 - [권한 테스트](../tests/colorworkAccess.sql)는 실제 DB에서 역할을 바꿔 확인한 뒤 롤백한다. 앱에서는 로그인 후 서버의 허용 여부를 확인해야 편집기를 연다. 기존 브라우저 데이터는 로그아웃해도 남으며 아직 업로드하지 않는다.
 - Pages 빌드에는 저장소 변수 `VITE_SUPABASE_PUBLISHABLE_KEY`를 사용한다. 로컬 환경은 [예시](../.env.example)를 참고한다. 등록된 복귀 주소는 `https://mworkroom.github.io/colorwork-studio/`와 `http://127.0.0.1:5173/`다.
 - Chrome에서 모의 로그인과 세션 복원을 검증했고 J님이 배포 후 실제 로그인을 확인했다.
@@ -401,6 +403,8 @@ Composer에 `Triangle Scarf`를 추가한다. 형태를 계산하는 규칙과 �
 - [통합 테스트](../tests/knitTriangle.test.mjs)와 [개발 로그](devlog/2026-12-25.md)에 검증 범위를 기록했다. 실사용 중 문제가 생기면 5E의 해당 시나리오로 재현한다.
 
 ## Phase 7 — Colorways와 Yoke
+
+7C-2부터 상단 Projects에서 작품의 유형을 선택한다. 7D는 Colorways 편집기 내부에 추가하고, 7E의 Yoke는 Projects의 새 유형으로 연결한다. 향후 Triangle Scarf에 긴 변 중앙에서 시작해 양쪽 가장자리와 중앙선을 함께 늘리는 방식을 추가할 수 있다. 양말과 추가 삼각 스카프 방식은 후속 범위로 남긴다.
 
 [Phase 7 기획서](colorways-yoke.md)에 7A~7E의 작업 흐름과 완료 기준을 정리했다. Colorways는 PC와 iPad에서 같은 프로젝트를 편집하고 실 목록을 Supabase에 저장한다. Yoke는 Recolor에서 인식·보정한 차트를 이어받고, 확정한 사본만 Knit으로 보낸다.
 

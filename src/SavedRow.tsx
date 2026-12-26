@@ -50,7 +50,7 @@ export function SavedRow({ kind, name, current, open, remove, children }: Props)
         ? <p>Move <strong>“{name}”</strong> to Recovery? You can restore it from Saved motifs.</p>
         : <p>Move <strong>“{name}”</strong> to Deleted projects? Restore it from Backups under the studio name.</p>}
       <p>This change will apply to other devices when synced.</p>
-      <p>JSON backup files will stay in place.{kind === 'motif' && ' Copies in Composer projects will also stay.'}</p>
+      <p>JSON backup files will stay in place.{kind === 'motif' && ' Copies in projects will also stay.'}</p>
       {failed && <p className="error-text" role="alert">Could not delete this {kind}. Please try again.</p>}
       <div className="saved-actions">
         <button type="button" className="secondary-button" disabled={pending} onClick={() => dialog.current?.close()}>Cancel</button>

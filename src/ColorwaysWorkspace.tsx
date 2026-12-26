@@ -1,18 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
 import { StudioHeader } from './StudioHeader';
-import { Dialog } from './MotifImport';
-import { SavedRow } from './SavedRow';
 import { MotifCanvas } from './MotifCanvas';
-import { useDocuments } from './motifStorage';
-import { COLORWAYS, downloadBlob, fileSafeName, yarnDatabase } from './storage';
-import { readYarn, yarnRows, type Slot, type YarnRow } from './yarn';
-import { YarnLibrary, type Library } from './YarnLibrary';
+import { downloadBlob, fileSafeName } from './storage';
+import { yarnRows, type Slot, type YarnRow } from './yarn';
+import { type Library } from './YarnLibrary';
 import { Materials, YarnChart, YarnPanel } from './YarnChart';
-import { height, limit, readColorways, resizeRows, type Colorways, type Way } from './colorways';
+import { height, limit, resizeRows, type Colorways, type Way } from './colorways';
 import { ColorwayBands, NumberField } from './ColorwayBands';
 import { ColorwayPreview } from './ColorwayPreview';
-import { ColorwaysStart } from './ColorwaysStart';
-import type { Motif } from './motif';
 import './colorways.css';
 import './yarn.css';
 
@@ -174,53 +169,18 @@ function Editor({p,save,editRepeat,library}:{p:Colorways;save:Save;editRepeat:bo
   </div>;
 }
 
-export default function ColorwaysWorkspace({motifs,owner}:{motifs:Motif[];owner:string}) {
-  const docs=useDocuments(COLORWAYS,'colorwork-current-colorways',readColorways);
-  const library=useDocuments(yarnDatabase(owner),'colorwork-current-yarn:'+owner,readYarn);
-  const {current,save}=docs;
-  const [modal,setModal]=useState<'projects'|'new'|'library'>();
-  const file=useRef<HTMLInputElement>(null);
-  const close=()=>setModal(undefined);
-  const create=()=>setModal('new');
-  const start=(p:Colorways)=>{save(p);close();};
+export default function ColorwaysWorkspace({current,save,library,actions}:{
+  current:Colorways;save:Save;library:Library;actions:React.ReactNode
+}) {
   return <div className="cw">
-    <StudioHeader colorways>
+    <StudioHeader projects>
       <div className="header-actions">
-        <button className="header-link" onClick={()=>setModal('library')}>Yarn Library</button>
-        <button className="header-link" disabled={docs.loading} onClick={()=>setModal('projects')}>Projects</button>
-        <button className="header-link" disabled={docs.loading} onClick={create}>New project</button>
-        <button className="header-link" disabled={!current} onClick={()=>current && downloadBlob(
+        {actions}
+        <button className="header-link" onClick={()=>downloadBlob(
           new Blob([JSON.stringify(current)],{type:'application/json'}),fileSafeName(current.name)+'.colorways.json'
         )}>Download JSON</button>
       </div>
-      <input hidden ref={file} type="file" accept=".json,application/json" onChange={async e=>{
-        const f=e.target.files?.[0];e.target.value='';
-        if(!f)return;
-        try {const data=readColorways(JSON.parse(await f.text()));start({...data,id:crypto.randomUUID(),name:data.name+' (import)'});}
-        catch {alert('Choose a valid .colorways.json project.');}
-      }}/>
     </StudioHeader>
-    {(docs.failed||docs.status.startsWith('Some')||docs.status.startsWith('Browser')) && <p role="alert">{docs.status}</p>}
-    {docs.loading ? <p role="status">Opening Colorways…</p>:current?
-      <Editor key={current.id} p={current} save={save} library={library} editRepeat={current.pattern.every(row=>!row.includes('1'))}/>:
-      <main className="cw-welcome"><h1>Colorways</h1><p>Draw a repeat or use a saved motif or chart.</p>
-        <ColorwaysStart motifs={motifs} create={start}/></main>}
-    {modal==='library'&&<YarnLibrary library={library} close={close}/>}
-    {modal==='projects'&&<Dialog title="Colorways projects" close={close}>
-      <div className="motif-list">
-        {!docs.items.length&&<p>No saved projects yet.</p>}
-        {docs.items.map(item=>{
-          const name=item.name.trim()||'Untitled project';
-          return <SavedRow kind="project" key={item.id} name={name} current={item.id===current?.id}
-            open={()=>{docs.open(item);close();}} remove={()=>docs.remove(item.id)}>
-            <span><strong>{name}</strong><small>{item.pattern[0].length} × {item.pattern.length} repeat · {item.ways.length} {item.ways.length===1?'colorway':'colorways'} · {new Date(item.updatedAt).toLocaleString()}</small></span>
-          </SavedRow>;
-        })}
-      </div>
-      <footer><button className="secondary-button" onClick={()=>file.current?.click()}>Open project JSON</button>
-        <button className="primary-button" onClick={create}>New project</button></footer>
-    </Dialog>}
-    {modal==='new'&&<Dialog title="New Colorways project" close={close}>
-      <ColorwaysStart motifs={motifs} create={start}/></Dialog>}
+    <Editor key={current.id} p={current} save={save} library={library} editRepeat={current.pattern.every(row=>!row.includes('1'))}/>
   </div>;
 }

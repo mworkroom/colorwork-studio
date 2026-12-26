@@ -2,16 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { StudioHeader } from './StudioHeader';
 import { SendToKnit } from './SendToKnit';
 import { fromComposer, knitCount } from './knit';
-import { SavedRow } from './SavedRow';
 import { MotifPixels } from './MotifCanvas';
 import { FolderSection } from './MotifEditor';
 import { Dialog, MotifImport } from './MotifImport';
 import type { Motif } from './motif';
-import { useDocumentFolder, useDocuments, type useMotifs } from './motifStorage';
+import type { useDocumentFolder, useDocuments, useMotifs } from './motifStorage';
 import { downloadBlob, fileSafeName } from './storage';
 import {
   currentDesign, duplicateDesign, frontOutline, layerBounds, layerHeight, layerWarning, matchMonochrome, measures, newLayer,
-  newProject, panelCanvas, positionInPanel, projectForComposer, readScarf, rebaseCustom, sectionBackground, transformLayer, turnPlacement, updateDesign, type Design, type Layer,
+  panelCanvas, positionInPanel, projectForComposer, type Scarf, rebaseCustom, sectionBackground, transformLayer, turnPlacement, updateDesign, type Design, type Layer,
 } from './scarf';
 import { panelNames, panelSize, sectionKeys, type Panel, type Section } from './workspace';
 import { ScarfBoard, type BoardHandle } from './ScarfBoard';
@@ -27,15 +26,15 @@ import { StartControl } from './TriangleSettings';
 import { EditList, EditTools, useArtworkEditor } from './ArtworkEditor';
 import { ClipReview } from './ClipReview';
 
-type Modal = 'projects' | 'settings' | 'new' | 'duplicate' | 'edit' | 'back' | 'resize' | 'output' | 'pdf' | 'preview' | 'clipping' | File;
-type Props = { active: boolean; library: ReturnType<typeof useMotifs> };
+type Modal = 'settings' | 'duplicate' | 'edit' | 'back' | 'resize' | 'output' | 'pdf' | 'preview' | 'clipping' | File;
+type Props = {
+  active: boolean; library: ReturnType<typeof useMotifs>;
+  docs: ReturnType<typeof useDocuments<Scarf>> & {current:Scarf}; backup: ReturnType<typeof useDocumentFolder>; actions: React.ReactNode;
+};
 type Snapshot = { design: Design; name: string };
 
-export default function Composer({ active, library }: Props) {
-  const docs = useDocuments('colorwork-studio:scarves:v1', 'colorwork-studio-current-scarf', readScarf);
-  const [empty, setEmpty] = useState(() => newProject('scarf'));
-  const backup = useDocumentFolder(docs.current, 'scarf');
-  const project = useMemo(() => projectForComposer(docs.current ?? empty), [docs.current, empty]);
+export default function Composer({ active, library, docs, actions, backup }: Props) {
+  const project = useMemo(() => projectForComposer(docs.current), [docs.current]);
   const design = currentDesign(project);
   const triangle = useMemo(()=>design.triangle && triangleSize(design.triangle,design.gauge),[design.triangle,design.gauge]);
   const [bandId,chooseBand] = useState('');
@@ -74,10 +73,8 @@ export default function Composer({ active, library }: Props) {
   const [future, setFuture] = useState<Snapshot[]>([]);
   const snapshot = { design, name: project.name };
   const [error, setError] = useState('');
-  const [fresh, setFresh] = useState(() => newProject('scarf'));
   const board = useRef<BoardHandle>(null);
   const importRef = useRef<HTMLInputElement>(null);
-  const scarfRef = useRef<HTMLInputElement>(null);
   const { cm, delta } = measures(design);
   const outside = triangle ? undefined : design.layers.find(l => l.visible && layerBounds(panelSize(design, l.section ?? 'canvas'), l).outside);
   const result = useMemo(() => {
@@ -98,7 +95,6 @@ export default function Composer({ active, library }: Props) {
   const editor = useArtworkEditor(design,selected,setSelected,commit,yarns);
   const editing = triangle && side==='front' && editor.mode!=='layout';
 
-  function create() { setFresh(newProject('scarf')); setModal('new'); }
   function close() { setModal(null); setColorPanel(null); }
   function reset() {
     editor.choose('layout');
@@ -243,33 +239,18 @@ export default function Composer({ active, library }: Props) {
     return () => window.removeEventListener('keydown', key);
   });
 
-  async function restore(file: File) {
-    try {
-      const restored = readScarf(JSON.parse(await file.text()));
-      const exists = docs.items.some(item => item.id === restored.id);
-      docs.save(exists ? { ...restored, id: crypto.randomUUID(), name: restored.name + ' copy' } : restored, !exists);
-      reset();
-    } catch { close(); setError('This file is not a valid Composer backup. The current design is unchanged.'); }
-  }
-  const settings = modal === 'new' ? fresh : project;
-  if (docs.loading) return <p>Opening projects…</p>;
   const compact = compactHeader || focused;
   const swaps = sectionKeys.filter(key => design.layout?.swapFaces?.[key]);
   return <div className={`motifs composer${triangle ? ' sc-triangle' : ''}${compact ? ' sc-compact' : ''}${focused ? ' sc-focus' : ''}`}>
-    <StudioHeader composer>
+    <StudioHeader projects>
       <div className="header-actions">
-        <button className="header-link" onClick={() => setModal('projects')}>Projects</button>
-        <button className="header-link" onClick={create}>New project</button>
+        {actions}
         <button className="header-link" onClick={() => downloadBlob(new Blob([JSON.stringify(project)], { type: 'application/json' }), fileSafeName(project.name) + '.scarf.json')}>Download JSON</button>
         <SendToKnit make={docs.current && !outside && !warning ? () => fromComposer(project.id,project.name,design) : null} />
         <button className="primary-button" onClick={() => setModal('pdf')} disabled={!!outside || !!warning}>Save as PDF</button>
       </div>
       <input ref={importRef} type="file" hidden accept=".json,.png" onChange={e => {
         if (e.target.files?.[0]) setModal(e.target.files[0]);
-        e.target.value = '';
-      }} />
-      <input ref={scarfRef} type="file" hidden accept=".json" onChange={e => {
-        if (e.target.files?.[0]) void restore(e.target.files[0]);
         e.target.value = '';
       }} />
     </StudioHeader>
@@ -456,30 +437,10 @@ export default function Composer({ active, library }: Props) {
       if (docs.current && JSON.stringify(project.pdfOptions) !== JSON.stringify(pdfOptions))
         docs.save({ ...project, pdfOptions });
     }} />}
-    {modal === 'projects' && <Dialog title="Composer projects" close={close}>
-      <div className="motif-list">
-        {!docs.items.length && <p>Make a change to save the first project.</p>}
-        {docs.items.map(item => <SavedRow kind="project" key={item.id} name={item.name} current={item.id === project.id}
-          open={() => { docs.open(item); reset(); }} remove={async () => {
-            await docs.remove(item.id);
-            if (item.id === project.id) {
-              if (docs.items.length === 1) setEmpty(newProject('scarf'));
-              reset();
-              setModal('projects');
-            }
-          }}>
-          <span><strong>{item.name}</strong><small>{currentDesign(item).triangle ? 'Triangle Scarf' : currentDesign(item).layout ? 'Scarf' : 'Free Canvas'} · {item.designs.length} designs · {new Date(item.updatedAt).toLocaleString()}</small></span>
-        </SavedRow>)}
-      </div>
-      <footer><button className="secondary-button" onClick={() => scarfRef.current?.click()}>Open project JSON</button>
-        <button className="primary-button" onClick={create}>New project</button></footer>
-    </Dialog>}
-    {(modal === 'settings' || modal === 'new') && <Settings creating={modal === 'new'}
-      project={settings} design={currentDesign(settings)} close={close} apply={(name, d) => {
-        if (!d.doubleKnit) setView('front');
-        if (modal === 'new') { docs.save(updateDesign({ ...settings, name, version: d.layout ? 2 : 1 }, d)); reset(); }
-        else { commit(d, name); close(); }
-      }} />}
+    {modal === 'settings' && <Settings project={project} design={design} close={close} apply={(name, d) => {
+      if (!d.doubleKnit) setView('front');
+      commit(d, name); close();
+    }} />}
     {modal === 'duplicate' && <Dialog title="Duplicate design" close={close}>
       <form onSubmit={e => { e.preventDefault(); docs.save(duplicateDesign(project, draftName.trim())); reset(); }}>
         <label>Design name<input value={draftName} onChange={e => setDraftName(e.target.value)} /></label>

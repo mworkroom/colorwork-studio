@@ -23,7 +23,7 @@ function sample() {
   return project;
 }
 
-export function ColorwaysStart({motifs,create}:{motifs:Motif[];create:(p:Colorways)=>void}) {
+export function ColorwaysStart({motifs,create,back}:{motifs:Motif[];back:()=>void;create:(p:Colorways)=>void}) {
   const [source,setSource] = useState('Blank');
   const [choice,setChoice] = useState(0);
   const [projects,setProjects] = useState<Project[]>([]);
@@ -81,7 +81,10 @@ export function ColorwaysStart({motifs,create}:{motifs:Motif[];create:(p:Colorwa
           <i style={{background:c}}/>{c} · {cc.includes(c)?'CC':'MC'}</button>)}</div>
       </>}
     </>}
-    <button className="primary-button" disabled={source!=='Blank'&&!pattern.length}>Create project</button>
+    <div className="cw-fields">
+      <button type="button" className="secondary-button" onClick={back}>Back</button>
+      <button className="primary-button" disabled={source!=='Blank'&&!pattern.length}>Create project</button>
+    </div>
     <button className="secondary-button" type="button" onClick={()=>create(sample())}>Try a two-colorway sample</button>
   </form>;
 }

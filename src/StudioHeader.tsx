@@ -6,14 +6,14 @@ export function Brand() {
   return <div className="brand"><span className="brand-mark" aria-hidden="true"><span /><span /><span /><span /></span><strong>Colorwork Studio</strong></div>;
 }
 
-export function StudioHeader({ motifs = false, composer = false, colorways = false, knit = false, children }: { motifs?: boolean; composer?: boolean; colorways?: boolean; knit?: boolean; children?: ReactNode }) {
+export function StudioHeader({ motifs = false, projects = false, yarn = false, knit = false, children }: { motifs?: boolean; projects?: boolean; yarn?: boolean; knit?: boolean; children?: ReactNode }) {
   return <header className="app-header">
     <div className="studio-identity"><Brand />{useContext(CloudStatus)}</div>
     <nav aria-label="Workspace" className="studio-tabs">
-      <a href="#recolor" aria-current={!motifs && !composer && !colorways && !knit ? 'page' : undefined}>Recolor</a>
+      <a href="#yarn" aria-current={yarn ? 'page' : undefined}>Yarn</a>
+      <a href="#recolor" aria-current={!motifs && !projects && !yarn && !knit ? 'page' : undefined}>Recolor</a>
       <a href="#motifs" aria-current={motifs ? 'page' : undefined}>Motif editor</a>
-      <a href="#composer" aria-current={composer ? 'page' : undefined}>Composer</a>
-      <a href="#colorways" aria-current={colorways ? 'page' : undefined}>Colorways</a>
+      <a href="#projects" aria-current={projects ? 'page' : undefined}>Projects</a>
       <a href="#knit" aria-current={knit ? 'page' : undefined}>Knit</a>
     </nav>
     {children}
