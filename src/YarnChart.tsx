@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Way } from './colorways';
+import { trims } from './garment';
 import { assign, bandNumbers, materials, promote, samePick, setRecord, slotNames, slots, suffix, type Choice, type Extra, type Slot, type YarnRow } from './yarn';
 import { YarnLibrary, yarnInfo, type Library } from './YarnLibrary';
 
@@ -50,8 +51,13 @@ export function YarnChart(props:Navigation) {
 
 export function Materials({way,rows}:{way:Way;rows:YarnRow[]}) {
   const list=materials(way,rows);
+  const ribbing=trims(way.garment);
   return <div className="y-table y-materials">
-    {!list.length&&<p>No yarns in this colorway.</p>}
+    {ribbing.map(({name,hex})=><div key={name}>
+      <div><span><i style={{background:hex}}/>Color only</span><small>{hex}</small></div>
+      <div className="y-location"><strong>{name}</strong> Ribbing</div>
+    </div>)}
+    {!list.length&&!ribbing.length&&<p>No yarns in this colorway.</p>}
     {list.map(({hex,yarn,candidate,locations},i)=><div key={i}>
       <div>{yarn?<YarnValue value={yarn}/>:<span><i style={{background:hex}}/>Color only</span>}
         <small>{hex}{candidate?' · Candidate':''}</small></div>

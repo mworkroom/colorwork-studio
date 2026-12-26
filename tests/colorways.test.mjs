@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {newColorways,readColorways,resizeRows,editRange,deleteBands,moveBands,spans,height,fabricColors,motifColors,chartColors} from '../src/colorways.ts';
 import {encode,decode,localCopy,readTrash} from '../src/cloudFormat.ts';
 import {backupArchive,readBackup,planRestore} from '../src/backupFormat.ts';
+import {garmentSize,initialGarment,trims} from '../src/garment.ts';
+import {yarnRows} from '../src/yarn.ts';
 
 const mc='#101050',cc='#ABCDEF';
 function sample() {
@@ -122,6 +124,7 @@ test('malformed colorways cannot enter storage or cloud',()=>{
 test('wire, conflict copies, trash and whole ZIP preserve all colorways',async()=>{
   const p=sample();
   p.ways.push({...resizeRows(p.ways[0],138),name:'Blue'});
+  p.ways[1].garment={...initialGarment(p.ways[1],'sweater'),cuffs:'#FDCABB',sleeveRows:115};
   p.active=1;
   const key={kind:'colorways',id:p.id};
   const {payload}=await encode(p);
@@ -136,4 +139,61 @@ test('wire, conflict copies, trash and whole ZIP preserve all colorways',async()
   assert.notEqual(conflict.additions[0].id,p.id);
   const deleted={...key,value:null,trash:readTrash(key,{project:p,savedAt:Date.now()})};
   assert.deepEqual(await readBackup(await backupArchive([deleted])),[deleted]);
+});
+
+test('legacy rectangles, vest trim colors and hiding the mask preserve the same repeat and band data',()=>{
+  const p=sample(),w=p.ways[0];
+  const saved=structuredClone(p);
+  const original=garmentSize(w,height(w));
+  assert.equal(readColorways(p).ways[0].garment,undefined);
+  const garment={...initialGarment(w,'vest'),neck:'#000011',arms:'#ABCDEF',hemRows:0};
+  const vest={...w,garment};
+  assert.equal(garment.neckline,'v');
+  assert.deepEqual(trims(garment).map(t=>[t.name,t.hex]),[['Neck','#000011'],['Armholes','#ABCDEF']]);
+  assert.equal(garmentSize(vest,120).sleeve,0);
+  const off={...vest,garment:{...garment,shape:'rectangle'}};
+  assert.deepEqual(garmentSize(off,120),original);
+  assert.deepEqual(trims(off.garment),[]);
+  assert.deepEqual(p,saved);
+  assert.deepEqual(moveBands(vest,2,3,1).garment,garment);
+  assert.deepEqual(readColorways({...p,ways:[off]}).ways[0].garment.arms,'#ABCDEF');
+});
+
+test('sleeve length follows the body or stays fixed, with a lower bound below the armhole',()=>{
+  const w=sample().ways[0];
+  const garment=initialGarment(w,'sweater');
+  assert.equal(garmentSize({...w,garment},120).sleeve,108);
+  const fixed={...w,garment:{...garment,sleeveRows:106}};
+  assert.equal(garmentSize(fixed,138).sleeve,106);
+  assert.equal(garmentSize(fixed,138).body,148);
+  const tiny={...fixed,garment:{...garment,sleeveRows:5}};
+  assert.equal(garmentSize(tiny,120).sleeve,46);
+  assert.equal(garmentSize(tiny,1).sleeve,5);
+  assert.equal(garmentSize(tiny,1).rows,15);
+});
+
+test('longer sleeves continue the motif with the final mix without adding bands or overwriting yarn notes',()=>{
+  const p=sample();
+  const w=editRange(p.ways[0],19,19,{mc:'#EFEFEF',cc:'#304050',length:9,
+    yarn:{mix:{mcBase:{name:'Wool',id:'w',hex:'#EFEFEF',strands:4}},memo:'use again'}});
+  const before=structuredClone(w), original=yarnRows(w);
+  const shaped={...w,garment:{...initialGarment(w,'sweater'),sleeveRows:150}};
+  const size=garmentSize(shaped,height(shaped));
+  assert.equal(size.rows,160);
+  const fabric=fabricColors(p,shaped,size.sleeve);
+  assert.equal(fabric.height,150);
+  assert.equal(fabric.colorAt(0,120),'#304050');
+  assert.equal(fabric.colorAt(0,132),'#304050');
+  assert.equal(fabric.colorAt(0,133),'#EFEFEF');
+  assert.equal(fabricColors(p,shaped,80).height,123);
+  assert.deepEqual(yarnRows(shaped),original);
+  assert.deepEqual(w,before);
+});
+
+test('invalid garment settings are rejected on project read',()=>{
+  const p=sample(),w=p.ways[0],g=initialGarment(w,'vest');
+  for(const patch of [{shape:'other'},{neckline:'x'},{depth:51},{armhole:-1},{shoulders:101},
+    {edging:NaN},{sleeveRows:0},{sleeveRows:1025},{hemRows:1.5},{cuffRows:-1},{neck:'#XYZ'},{arms:'red'}]){
+    assert.throws(()=>readColorways({...p,ways:[{...w,garment:{...g,...patch}}]}));
+  }
 });

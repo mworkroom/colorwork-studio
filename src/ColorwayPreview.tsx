@@ -1,32 +1,49 @@
 import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { fabricColors, height, spans, type Colorways, type Way } from './colorways';
 import { stitchRaster } from './fabric';
+import { garmentSize } from './garment';
+import { drawGarment } from './drawGarment';
 
 const Swatch = memo(function Swatch({ project, way, unit, flat }:{
   project:Colorways; way:Way; unit:number; flat:boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
-    const {width,height,colorAt} = fabricColors(project,way);
+    const total=height(way);
+    const size=garmentSize(way,total);
+    const {width,height:count,colorAt} = fabricColors(project,way,size.sleeve);
     const target = document.createElement('canvas');
     if (flat) {
       target.width = width;
-      target.height = height;
+      target.height = count;
       const ctx = target.getContext('2d')!;
-      for (let y=0;y<height;y++) for (let x=0;x<width;x++) {
+      for (let y=0;y<count;y++) for (let x=0;x<width;x++) {
         ctx.fillStyle = colorAt(x,y);
         ctx.fillRect(x,y,1,1);
       }
     } else {
       // Pad with the end rows so the first and last bands do not bleed into one another.
-      const tile = stitchRaster(width,height+2,project.direction,unit*2,
-        (x,y) => colorAt(x,Math.max(0,Math.min(height-1,y-1))));
+      const tile = stitchRaster(width,count+2,project.direction,unit*2,
+        (x,y) => colorAt(x,Math.max(0,Math.min(count-1,y-1))));
       const pitch = tile.width / width;
       target.width = tile.width;
-      target.height = pitch * height;
+      target.height = pitch * count;
       target.getContext('2d')!.putImageData(new ImageData(tile.pixels,tile.width,tile.height),0,-pitch);
     }
     const sheet = canvas.current!;
+    if(way.garment && way.garment.shape!=='rectangle') {
+      const ratio=project.gauge.stitches/project.gauge.rows;
+      const scale=Math.min(3072/Math.max(size.width,size.rows*ratio),Math.max(2,unit*2));
+      sheet.width=Math.ceil(size.width*scale);
+      sheet.height=Math.ceil(size.rows*ratio*scale);
+      const ctx=sheet.getContext('2d')!;
+      ctx.scale(sheet.width/size.width,sheet.height/(size.rows*ratio));
+      ctx.imageSmoothingEnabled=!flat;
+      const pattern=ctx.createPattern(target,'repeat-x')!;
+      pattern.setTransform(new DOMMatrix().scale(width/target.width,ratio*count/target.height));
+      drawGarment(ctx,pattern,way.garment,size,way.width,total,ratio,flat);
+      return;
+    }
     sheet.width = flat ? way.width : Math.min(3072,way.width*target.width/width);
     sheet.height = target.height;
     const ctx = sheet.getContext('2d')!;
@@ -58,11 +75,13 @@ export function ColorwayPreview({project,way,flat,zoom,maxRows,maxWidth,maxBands
   const fit = Math.min((size.width-78)/maxWidth,(size.height-30)/(maxRows*ratio));
   const unit = Math.max(.0001,fit)*zoom;
   const total = height(way);
+  const garment=garmentSize(way,total);
+  const shaped=way.garment && way.garment.shape!=='rectangle';
   const rowHeight = unit*ratio;
   const ranges = spans(way);
   // Both pieces start at the same height. Keep a single number column;
   // spread crowded labels into the margin and connect them to their rows.
-  const spacing = Math.min(21,Math.max(18,(size.height-30)/maxBands));
+  const spacing = Math.min(21,Math.max(18,Math.min((size.height-30)/maxBands,shaped?total*rowHeight/ranges.length:21)));
   const space = Math.max(maxRows*rowHeight,maxBands*spacing);
   const top = (space-maxRows*rowHeight)/2;
   const centers = ranges.map(({start,end})=>(start+end)*rowHeight/2);
@@ -88,19 +107,20 @@ export function ColorwayPreview({project,way,flat,zoom,maxRows,maxWidth,maxBands
   },[start,end,top,size.height]);
   return <section className="cw-piece">
     <header><strong>{way.name || 'Untitled'}</strong>
-      <span>{way.width} sts × {total} rows · {(way.width*10/stitches).toFixed(1)} × {(total*10/rows).toFixed(1)} cm</span>
+      <span>{shaped?'Body · ':''}{way.width} sts × {total} rows · {(way.width*10/stitches).toFixed(1)} × {(total*10/rows).toFixed(1)} cm</span>
     </header>
     <div className="cw-scroll" ref={area}>
       <div className="cw-paper" style={{paddingTop:top+14,minHeight:space+28}}>
-        <div className="cw-cloth" style={{width:unit*way.width,height:rowHeight*total}}>
+        <div className={shaped?'cw-cloth cw-shaped':'cw-cloth'} style={{width:unit*garment.width,height:rowHeight*garment.rows}}>
           <Swatch project={project} way={way} unit={unit} flat={flat}/>
           {ranges.map(({start,end},i) => {
             const active = selection && i >= selection[0] && i <= selection[1];
             const delta = marks[i]-centers[i];
             const label = <>
               <span className="cw-index" style={{top:marks[i]-start*rowHeight,lineHeight:(spacing-1)+'px'}}>{i+1}</span>
-              {Math.abs(delta)>1 && <svg aria-hidden="true" width="20" height="1">
+              {(shaped||Math.abs(delta)>1) && <svg aria-hidden="true" width="20" height="1">
                 <line x1="0" y1={delta} x2="20" y2="0" stroke="#92a3ae"/>
+                {shaped&&<line x1="20" x2={20+(garment.margin+way.width*.34)*unit} stroke="#bfd0d5" strokeDasharray="3 4"/>}
               </svg>}
             </>;
             const style = {top:start*rowHeight,height:(end-start)*rowHeight};

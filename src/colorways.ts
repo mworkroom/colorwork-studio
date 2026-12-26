@@ -2,10 +2,11 @@ import { CLEAR, CODES, defaultGauge, validGauge, validSize, type Grid, type Gaug
 import type { Chart, PaletteEntry } from './model.ts';
 import type { FabricDirection } from './fabric.ts';
 import { isHex, reorder, validRecord, type YarnRecord } from './yarn.ts';
+import { validGarment, type Garment } from './garment.ts';
 export { isHex };
 
 export type Band = { mc:string; cc:string; length?:number; yarn?:YarnRecord };
-export type Way = { name:string; width:number; interval:number; bands:Band[] };
+export type Way = { name:string; width:number; interval:number; bands:Band[]; garment?:Garment };
 export type Colorways = {
   format:'colorwork-colorways'; version:1; id:string; updatedAt:number; name:string;
   pattern:string[]; gauge:Gauge; direction:FabricDirection;
@@ -27,6 +28,7 @@ export function readColorways(raw:unknown) {
     ![p.startX,p.startY,p.stagger].every(n => integer(n,-limit)) ||
     !Array.isArray(p.ways) || !integer(p.active,0,p.ways.length-1) ||
     !p.ways.every(w => typeof w?.name === 'string' && integer(w.width) && integer(w.interval) &&
+      (w.garment===undefined || validGarment(w.garment,limit)) &&
       Array.isArray(w.bands) && integer(w.bands.length) &&
       w.bands.every(b => isHex(b?.mc) && isHex(b.cc) && (b.length === undefined || integer(b.length)) &&
         (b.yarn===undefined || validRecord(b.yarn))) &&
@@ -88,10 +90,12 @@ export function moveBands(w:Way, first:number, last:number, destination:number):
 
 // The vertical position in the finished piece determines the repeat, even
 // when color boundaries land partway through it. Only one horizontal tile is needed.
-export function fabricColors(p:Colorways, w:Way) {
+export function fabricColors(p:Colorways, w:Way, sleeveRows=0) {
   const {pattern,startX,startY,stagger} = p;
   const period = pattern[0].length;
   const rows = w.bands.flatMap(b => Array<Band>(b.length ?? w.interval).fill(b));
+  // A longer sleeve continues the motif in the last band's yarns.
+  while(rows.length<sleeveRows)rows.push(rows[rows.length-1]);
   const mod = (n:number,size:number) => ((n % size) + size) % size;
   function colorAt(x:number,y:number) {
     const pos = y + startY;

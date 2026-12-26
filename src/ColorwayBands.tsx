@@ -14,7 +14,7 @@ export function NumberField({label,value,min=1,max=limit,onChange,decimal=false}
     }}/></label>;
 }
 
-function ColorField({role,value,apply}:{role:string;value:string;apply:(s:string)=>void}) {
+export function ColorField({role,value,apply}:{role:string;value:string;apply:(s:string)=>void}) {
   const [draft,setDraft] = useState<string>();
   return <div className="cw-ink">
     <input type="color" aria-label={role+' color'} value={value} onChange={e=>apply(e.target.value.toUpperCase())}/>

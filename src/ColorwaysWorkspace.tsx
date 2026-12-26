@@ -8,6 +8,8 @@ import { Materials, YarnChart, YarnPanel } from './YarnChart';
 import { height, limit, resizeRows, type Colorways, type Way } from './colorways';
 import { ColorwayBands, NumberField } from './ColorwayBands';
 import { ColorwayPreview } from './ColorwayPreview';
+import { ColorwayShape } from './ColorwayShape';
+import { garmentSize, type Garment } from './garment';
 import './colorways.css';
 import './yarn.css';
 
@@ -62,6 +64,7 @@ function Editor({p,save,editRepeat,library}:{p:Colorways;save:Save;editRepeat:bo
   const [panel,setPanel] = useState(editRepeat?'Repeat & size':'Bands');
   const [range,setRange] = useState([0,0]);
   const [draft,setDraft] = useState<string[]|null>(null);
+  const [shapeDraft,setShapeDraft]=useState<{way:Way;garment:Garment}>();
   const [compare,setCompare] = useState<number>();
   const [flat,setFlat] = useState(false);
   const [zoom,setZoom] = useState(1);
@@ -106,9 +109,12 @@ function Editor({p,save,editRepeat,library}:{p:Colorways;save:Save;editRepeat:bo
     update({...p,active:0,ways:ways.filter((_,i)=>i!==active)});
     setCompare(undefined);setRange([0,0]);setExtra(-1);
   }
+  const shown=shapeDraft?.way===way?{...way,garment:shapeDraft.garment}:way;
+  const size=garmentSize(shown,height(shown));
+  const second=other?garmentSize(other,height(other)):size;
   const preview={project:draft?{...p,pattern:draft}:p,flat,zoom,
     maxBands:Math.max(way.bands.length,other?.bands.length??0),
-    maxRows:Math.max(height(way),other?height(other):0),maxWidth:Math.max(way.width,other?.width??0)};
+    maxRows:Math.max(size.rows,second.rows),maxWidth:Math.max(size.width,second.width)};
   return <div className="cw-layout">
     <main className="cw-main">
       <div className="cw-tools">
@@ -145,7 +151,7 @@ function Editor({p,save,editRepeat,library}:{p:Colorways;save:Save;editRepeat:bo
         </div></>:<small>{view==='chart'?'Blank cells follow the band above. Select a number to see the full mix.':'Yarns and unassigned colors by band and role.'}</small>}
       </div>
       {view==='chart'?<YarnChart {...navigation}/>:view==='materials'?<Materials way={way} rows={rows}/>:<div className="cw-preview">
-        <ColorwayPreview {...preview} way={way} selection={selection}
+        <ColorwayPreview {...preview} way={shown} selection={selection}
           pick={(i,extend)=>{
             if(panel==='Yarn')return select({index:i,extra:-1});
             setPanel('Bands');setRange(extend?[Math.min(selection[0],i),Math.max(selection[0],i)]:[i,i]);
@@ -157,12 +163,14 @@ function Editor({p,save,editRepeat,library}:{p:Colorways;save:Save;editRepeat:bo
       <div className="cw-between"><input aria-label="Colorway name" className="cw-title" placeholder="Colorway name"
         value={way.name} onChange={e=>change({...way,name:e.target.value})}/>
         <button onClick={remove} disabled={ways.length===1}>Remove colorway</button></div>
-      <div className="segmented">{['Bands','Yarn','Repeat & size'].map(s=>
+      <div className="segmented cw-panels">{['Bands','Yarn','Repeat & size','Shape'].map(s=>
         <button key={s} className={panel===s?'active':''} onClick={()=>{
           if(s==='Yarn')select(current);
           else {setPanel(s);setExtra(-1);setView('fabric');}
         }}>{s}</button>)}</div>
       {panel==='Bands'?<ColorwayBands key={active} way={way} selection={selection} select={setRange} change={change}/>:
+        panel==='Shape'?<ColorwayShape key={active} way={way} draft={shown} rowsPer10={p.gauge.rows}
+          preview={garment=>setShapeDraft(garment?{way,garment}:undefined)} change={change}/>:
         panel==='Yarn'?<YarnPanel {...navigation} library={library} change={change} slot={slot} close={()=>setSlot(undefined)}/>:
         <RepeatPanel p={p} way={way} change={change} update={update} draft={setDraft}/>}
     </aside>
