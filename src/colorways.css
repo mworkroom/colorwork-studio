@@ -12,19 +12,19 @@
   .app-header .header-actions{gap:7px}
 }
 .cw{--line:#d7dfe1;--muted:#566571;--accent:#17665f;display:flex;flex-direction:column;height:100dvh;min-height:770px;font-size:15px;color:#19272b}
-.cw-actions,.cw-tools,.cw-between,.cw-zoom,.cw-fields,.cw-palette,.cw-map,.cw-source,.cw-tools label{display:flex;align-items:center;gap:9px;min-width:0}
-.cw-tools,.cw-actions,.cw-map{flex-wrap:wrap}
+.cw-tools,.cw-between,.cw-zoom,.cw-fields,.cw-palette,.cw-map,.cw-source,.cw-tools label{display:flex;align-items:center;gap:9px;min-width:0}
+.cw-tools,.cw-map{flex-wrap:wrap}
 .cw-between{justify-content:space-between}
-.cw :is(input:not([type=file]),select),.cw :is(.cw-actions,.cw-tools,.cw-between,.cw-map,.cw-zoom)>button{
+.cw :is(input:not([type=file]),select),.cw :is(.cw-tools,.cw-between,.cw-map,.cw-zoom)>button:not(.saved-trash){
   border:1px solid #c4cfd3;border-radius:6px;background:white;color:#233338;padding:7px 10px;min-height:37px;min-width:0;max-width:100%;font-size:15px
 }
-.cw :is(.cw-actions,.cw-tools,.cw-between,.cw-map,.cw-zoom)>button{font-weight:600;white-space:nowrap}
-.cw :is(.cw-actions,.cw-tools,.cw-between,.cw-map,.cw-zoom)>button:hover:enabled{background:#edf4f3;border-color:#7e9797}
+.cw :is(.cw-tools,.cw-between,.cw-map,.cw-zoom)>button{font-weight:600;white-space:nowrap}
+.cw :is(.cw-tools,.cw-between,.cw-map,.cw-zoom)>button:not(.saved-trash):hover:enabled{background:#edf4f3;border-color:#7e9797}
 .cw .cw-title{flex:1;font-weight:700;font-size:18px;border-color:transparent}
 .cw .cw-title:is(:hover,:focus){border-color:#b2c6ca}
-.cw-actions select{width:clamp(128px,11vw,240px)}
-.cw-actions{gap:6px}
-.cw-actions button:last-child{font-size:20px;padding:4px 11px}
+.cw .motif-dialog[open]:has(>.motif-list){display:flex;flex-direction:column}
+.cw .motif-list{overflow:auto;overscroll-behavior:contain}
+.cw .motif-dialog>footer{margin:0;padding:14px 22px;border-top:1px solid var(--line);flex-wrap:wrap}
 .cw small,.cw p,.cw-piece header span,.cw-between span{color:var(--muted);font-size:14px;line-height:1.4;margin:0}
 .cw p[role=alert]{color:#a23c18;padding:8px}
 .cw-welcome{margin:auto;width:min(100%,440px);padding:24px}
@@ -59,7 +59,13 @@ button.cw-stripe:hover,button.cw-stripe:focus-visible{box-shadow:inset 0 0 0 2px
 .cw-stripe svg{position:absolute;right:100%;top:50%;overflow:visible;pointer-events:none}
 .cw-stripe[aria-pressed=true] .cw-index{background:#17665f;color:white}
 .cw-side{padding:17px 18px 13px;border-left:1px solid var(--line);gap:11px;overflow:auto}
-.cw-edit{padding:12px;background:#f0f6f5;border-radius:8px;gap:10px}
+.cw-edit{flex:none;padding:12px;background:#f0f6f5;border-radius:8px;gap:10px}
+.cw-selection>div{display:grid;gap:1px;margin-right:auto}
+.cw-selection,.cw-move{flex-wrap:wrap;gap:6px}
+.cw .cw-move>button[aria-label]{display:grid;place-items:center;width:40px;min-height:40px;padding:0;color:var(--accent)}
+.cw-move label{display:flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap}
+.cw .cw-move select{min-width:60px;min-height:40px;padding-inline:6px}
+.cw .cw-move>button:last-child{min-height:40px}
 .cw-ink{display:flex;gap:5px;align-items:flex-end}
 .cw .cw-ink input[type=color]{flex:none;width:37px;height:37px;padding:2px;cursor:pointer}
 .cw .cw-ink input[type=text],.cw .cw-ink input:not([type]){padding-inline:6px;letter-spacing:.2px}
@@ -77,6 +83,11 @@ button.cw-line:hover{background:#eff4f5}
 .cw-settings{overflow:auto;gap:14px;padding:3px}
 .cw-draw{flex:1;min-height:300px;gap:0}
 .cw-draw .motif-footer{justify-content:center}
+@media(min-width:901px) and (max-height:850px){
+  .cw-side{gap:7px}
+  .cw-edit{padding-block:9px;gap:7px}
+  .cw-list{min-height:100px}
+}
 @media(max-width:1120px){
   .cw-main{padding:12px}
   .cw-layout{grid-template-columns:minmax(0,1fr) 356px}
@@ -95,14 +106,14 @@ button.cw-line:hover{background:#eff4f5}
   .cw .cw-tools select{width:110px}
 }
 @media(max-width:640px){
-  .cw .cw-actions{order:2;width:100%}
   .cw .app-header .studio-tabs{width:100%;justify-content:center}
   .cw .app-header .studio-tabs a{padding:9px 4px;font-size:14px}
   .cw-main:has(.cw-piece + .cw-piece){height:auto}
   .cw-preview:has(.cw-piece + .cw-piece){display:grid;grid-auto-rows:480px;grid-template-columns:minmax(0,1fr)}
   .cw .cw-tools .segmented{width:100%}
   .cw .segmented button{padding-inline:6px}
-  .cw .cw-actions select{width:100%}
+  .cw .header-actions{gap:4px}
+  .cw .header-actions .header-link{padding-inline:5px}
   .cw-tools .cw-title{width:100px;flex-basis:110px}
   .cw-side .cw-between{flex-wrap:wrap}
   .cw-piece header span{font-size:13px}

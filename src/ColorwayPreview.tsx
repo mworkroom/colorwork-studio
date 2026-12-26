@@ -62,15 +62,30 @@ export function ColorwayPreview({project,way,flat,zoom,maxRows,maxWidth,maxBands
   const ranges = spans(way);
   // Both pieces start at the same height. Keep a single number column;
   // spread crowded labels into the margin and connect them to their rows.
-  const space = Math.max(maxRows*rowHeight,maxBands*21);
+  const spacing = Math.min(21,Math.max(18,(size.height-30)/maxBands));
+  const space = Math.max(maxRows*rowHeight,maxBands*spacing);
   const top = (space-maxRows*rowHeight)/2;
   const centers = ranges.map(({start,end})=>(start+end)*rowHeight/2);
   const marks = centers.slice();
-  let prev = -top-11;
+  let prev = -top-spacing/2;
   for (let i=0;i<marks.length;i++) {
-    const latest = space-top-(marks.length-i-.5)*21;
-    prev = marks[i] = Math.min(latest,Math.max(prev+21,centers[i]));
+    const latest = space-top-(marks.length-i-.5)*spacing;
+    prev = marks[i] = Math.min(latest,Math.max(prev+spacing,centers[i]));
   }
+  const first = selection?.[0], last = selection?.[1];
+  const start = first===undefined ? undefined : Math.min(marks[first]-spacing/2,ranges[first].start*rowHeight);
+  const end = last===undefined ? undefined : Math.max(marks[last]+spacing/2,ranges[last].end*rowHeight);
+  useLayoutEffect(()=>{
+    const view = area.current!;
+    if(start===undefined || end===undefined || view.scrollHeight<=view.clientHeight) return;
+    // Scroll inside the fabric only. Moving a band should not move the page
+    // or the controls under the pointer, even on a narrow screen.
+    const origin = view.querySelector('.cw-cloth')!.getBoundingClientRect().top - view.getBoundingClientRect().top;
+    if(origin+start < 0 || end-start > view.clientHeight)
+      view.scrollTop += origin+start;
+    else if(origin+end > view.clientHeight)
+      view.scrollTop += origin+end-view.clientHeight;
+  },[start,end,top,size.height]);
   return <section className="cw-piece">
     <header><strong>{way.name || 'Untitled'}</strong>
       <span>{way.width} sts × {total} rows · {(way.width*10/stitches).toFixed(1)} × {(total*10/rows).toFixed(1)} cm</span>
@@ -83,7 +98,7 @@ export function ColorwayPreview({project,way,flat,zoom,maxRows,maxWidth,maxBands
             const active = selection && i >= selection[0] && i <= selection[1];
             const delta = marks[i]-centers[i];
             const label = <>
-              <span className="cw-index" style={{top:marks[i]-start*rowHeight}}>{i+1}</span>
+              <span className="cw-index" style={{top:marks[i]-start*rowHeight,lineHeight:(spacing-1)+'px'}}>{i+1}</span>
               {Math.abs(delta)>1 && <svg aria-hidden="true" width="20" height="1">
                 <line x1="0" y1={delta} x2="20" y2="0" stroke="#92a3ae"/>
               </svg>}

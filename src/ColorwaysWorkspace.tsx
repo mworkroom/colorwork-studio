@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { StudioHeader } from './StudioHeader';
 import { Dialog } from './MotifImport';
+import { SavedRow } from './SavedRow';
 import { MotifCanvas } from './MotifCanvas';
 import { useDocuments } from './motifStorage';
 import { COLORWAYS, downloadBlob, fileSafeName } from './storage';
@@ -12,6 +13,7 @@ import type { Motif } from './motif';
 import './colorways.css';
 
 type Save = (project:Colorways)=>void;
+type Edit = {project:Colorways; selection:number[]};
 
 function RepeatPanel({p,way,change,update,draft}:{
   p:Colorways;way:Way;change:(w:Way)=>void;update:Save;draft:(rows:string[]|null)=>void;
@@ -64,27 +66,25 @@ function Editor({p,save,editRepeat}:{p:Colorways;save:Save;editRepeat:boolean}) 
   const [compare,setCompare] = useState<number>();
   const [flat,setFlat] = useState(false);
   const [zoom,setZoom] = useState(1);
-  const past = useRef<Colorways[]>([]);
-  const future = useRef<Colorways[]>([]);
+  const past = useRef<Edit[]>([]);
+  const future = useRef<Edit[]>([]);
   const {active,ways} = p;
   const way=ways[active];
   const selection=range.map(n=>Math.min(way.bands.length-1,n));
   const other=compare===undefined || compare===active ? undefined : ways[compare];
   function update(next:Colorways) {
     if(next.ways.some(w=>height(w)>limit)) {alert('Use at most '+limit+' rows per colorway.');return;}
-    past.current=[...past.current.slice(-49),p];
+    past.current=[...past.current.slice(-49),{project:p,selection}];
     future.current=[];
     save(next);
   }
-  function history(from:Colorways[],to:Colorways[]) {
+  function history(from:Edit[],to:Edit[]) {
     const next=from.pop();
     if(!next) return;
-    to.push(p);
-    if(next.ways.length!==ways.length || next.active!==active) {
-      setCompare(undefined);
-      setRange([0,0]);
-    }
-    save(next);
+    to.push({project:p,selection});
+    if(next.project.ways.length!==ways.length || next.project.active!==active) setCompare(undefined);
+    setRange(next.selection);
+    save(next.project);
   }
   function change(next:Way) {
     update({...p,ways:ways.map((w,i)=>i===active?next:w)});
@@ -141,7 +141,7 @@ function Editor({p,save,editRepeat}:{p:Colorways;save:Save;editRepeat:boolean}) 
     <aside className="cw-side">
       <div className="cw-between"><input aria-label="Colorway name" className="cw-title" placeholder="Colorway name"
         value={way.name} onChange={e=>change({...way,name:e.target.value})}/>
-        <button onClick={remove} disabled={ways.length===1}>Remove</button></div>
+        <button onClick={remove} disabled={ways.length===1}>Remove colorway</button></div>
       <div className="segmented">{['Bands','Repeat & size'].map(s=>
         <button key={s} className={panel===s?'active':''} onClick={()=>setPanel(s)}>{s}</button>)}</div>
       {panel==='Bands'?<ColorwayBands key={active} way={way} selection={selection} select={setRange} change={change}/>:
@@ -153,36 +153,47 @@ function Editor({p,save,editRepeat}:{p:Colorways;save:Save;editRepeat:boolean}) 
 export default function ColorwaysWorkspace({motifs}:{motifs:Motif[]}) {
   const docs=useDocuments(COLORWAYS,'colorwork-current-colorways',readColorways);
   const {current,save}=docs;
-  const [creating,setCreating]=useState(false);
+  const [modal,setModal]=useState<'projects'|'new'>();
   const file=useRef<HTMLInputElement>(null);
-  const start=(p:Colorways)=>{save(p);setCreating(false);};
+  const close=()=>setModal(undefined);
+  const create=()=>setModal('new');
+  const start=(p:Colorways)=>{save(p);close();};
   return <div className="cw">
     <StudioHeader colorways>
-      <div className="cw-actions">
-        {current&&<select aria-label="Open project" value={current.id} onChange={e=>docs.open(docs.items.find(p=>p.id===e.target.value)!)}>
-          {docs.items.map(p=><option value={p.id} key={p.id}>{p.name||'Untitled project'}</option>)}</select>}
-        <button disabled={docs.loading} onClick={()=>setCreating(true)}>+ New</button>
-        <button disabled={docs.loading} onClick={()=>file.current?.click()}>Import</button>
-        <input hidden ref={file} type="file" accept=".json,application/json" onChange={async e=>{
-          const f=e.target.files?.[0];e.target.value='';
-          if(!f)return;
-          try {const data=readColorways(JSON.parse(await f.text()));start({...data,id:crypto.randomUUID(),name:data.name+' (import)'});}
-          catch {alert('Choose a valid .colorways.json project.');}
-        }}/>
-        {current&&<>
-          <button onClick={()=>downloadBlob(new Blob([JSON.stringify(current)],{type:'application/json'}),fileSafeName(current.name)+'.colorways.json')}>JSON</button>
-          <button aria-label="Delete project" title="Delete project" onClick={()=>{
-            if(confirm('Delete project “'+current.name+'” and all its colorways?')) void docs.remove(current.id).catch(()=>alert('Could not delete this project.'));
-          }}>×</button>
-        </>}
+      <div className="header-actions">
+        <button className="header-link" disabled={docs.loading} onClick={()=>setModal('projects')}>Projects</button>
+        <button className="header-link" disabled={docs.loading} onClick={create}>New project</button>
+        <button className="header-link" disabled={!current} onClick={()=>current && downloadBlob(
+          new Blob([JSON.stringify(current)],{type:'application/json'}),fileSafeName(current.name)+'.colorways.json'
+        )}>Download JSON</button>
       </div>
+      <input hidden ref={file} type="file" accept=".json,application/json" onChange={async e=>{
+        const f=e.target.files?.[0];e.target.value='';
+        if(!f)return;
+        try {const data=readColorways(JSON.parse(await f.text()));start({...data,id:crypto.randomUUID(),name:data.name+' (import)'});}
+        catch {alert('Choose a valid .colorways.json project.');}
+      }}/>
     </StudioHeader>
     {(docs.failed||docs.status.startsWith('Some')||docs.status.startsWith('Browser')) && <p role="alert">{docs.status}</p>}
     {docs.loading ? <p role="status">Opening Colorways…</p>:current?
       <Editor key={current.id} p={current} save={save} editRepeat={current.pattern.every(row=>!row.includes('1'))}/>:
       <main className="cw-welcome"><h1>Colorways</h1><p>Draw a repeat or use a saved motif or chart.</p>
         <ColorwaysStart motifs={motifs} create={start}/></main>}
-    {creating&&<Dialog title="New Colorways project" close={()=>setCreating(false)}>
+    {modal==='projects'&&<Dialog title="Colorways projects" close={close}>
+      <div className="motif-list">
+        {!docs.items.length&&<p>No saved projects yet.</p>}
+        {docs.items.map(item=>{
+          const name=item.name.trim()||'Untitled project';
+          return <SavedRow kind="project" key={item.id} name={name} current={item.id===current?.id}
+            open={()=>{docs.open(item);close();}} remove={()=>docs.remove(item.id)}>
+            <span><strong>{name}</strong><small>{item.pattern[0].length} × {item.pattern.length} repeat · {item.ways.length} {item.ways.length===1?'colorway':'colorways'} · {new Date(item.updatedAt).toLocaleString()}</small></span>
+          </SavedRow>;
+        })}
+      </div>
+      <footer><button className="secondary-button" onClick={()=>file.current?.click()}>Open project JSON</button>
+        <button className="primary-button" onClick={create}>New project</button></footer>
+    </Dialog>}
+    {modal==='new'&&<Dialog title="New Colorways project" close={close}>
       <ColorwaysStart motifs={motifs} create={start}/></Dialog>}
   </div>;
 }

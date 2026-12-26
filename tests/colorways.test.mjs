@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {newColorways,readColorways,resizeRows,editRange,spans,height,fabricColors,motifColors,chartColors} from '../src/colorways.ts';
+import {newColorways,readColorways,resizeRows,editRange,deleteBands,moveBands,spans,height,fabricColors,motifColors,chartColors} from '../src/colorways.ts';
 import {encode,decode,localCopy,readTrash} from '../src/cloudFormat.ts';
 import {backupArchive,readBackup,planRestore} from '../src/backupFormat.ts';
 
@@ -42,6 +42,54 @@ test('range only touches specified roles and copy keeps its own size and overrid
   assert.equal(height(clipped),62);
   assert.equal(clipped.bands.at(-1).length,2);
   assert.equal(height(resizeRows(clipped,67)),67);
+});
+
+test('deleting a range removes only its rows and preserves the remaining band records',()=>{
+  const w=editRange(sample().ways[0],3,3,{length:8,mc:'#876543'});
+  const result=deleteBands(w,2,4);
+  assert.equal(height(result),height(w)-20);
+  assert.equal(result.bands.length,17);
+  assert.equal(result.bands[1],w.bands[1]);
+  assert.equal(result.bands[2],w.bands[5]);
+  assert.deepEqual(spans(result)[2],{start:12,end:18});
+  assert.equal(w.bands[3].length,8);
+  assert.equal(deleteBands(w,0,0).bands[0],w.bands[1]);
+  assert.equal(deleteBands(w,19,19).bands.at(-1),w.bands[18]);
+});
+
+test('deleting bands keeps a valid nonempty colorway',()=>{
+  const w=sample().ways[0];
+  for(const args of [[0,19],[-1,0],[2,20],[3,2],[0,1.5]]) assert.equal(deleteBands(w,...args),w);
+  const one=deleteBands(w,1,19);
+  assert.equal(one.bands.length,1);
+  assert.equal(deleteBands(one,0,0),one);
+});
+
+test('move an added band from 24 to 7 with both colors and custom length',()=>{
+  const p=sample();
+  const w=editRange(resizeRows(p.ways[0],144),23,23,{mc:'#123456',cc:'#FEDCBA',length:8});
+  const moved=moveBands(w,23,23,6);
+  assert.equal(moved.bands[6],w.bands[23]);
+  assert.equal(moved.bands[7],w.bands[6]);
+  assert.deepEqual(spans(moved).slice(6,8),[{start:36,end:44},{start:44,end:50}]);
+  assert.equal(height(moved),height(w));
+  assert.deepEqual(moveBands(moved,6,6,23),w);
+  assert.equal(w.bands[6].length,undefined);
+  assert.equal(height(p.ways[0]),120);
+  const fabric=fabricColors(p,moved);
+  assert.equal(fabric.colorAt(0,36),'#FEDCBA');
+  assert.equal(fabric.colorAt(0,44),mc);
+});
+
+test('range moves preserve order in both directions and stop at the edges',()=>{
+  const w=resizeRows(sample().ways[0],30);
+  const [a,b,c,d,e]=w.bands;
+  const down=moveBands(w,1,3,2);
+  assert.deepEqual(down.bands.map(band=>w.bands.indexOf(band)),[0,4,1,2,3]);
+  const up=moveBands(down,2,4,0);
+  [b,c,d,a,e].forEach((band,i)=>assert.equal(up.bands[i],band));
+  for(const args of [[0,1,-1],[2,4,3],[0,4,1],[3,2,0],[2,3,2],[1,2,1.5]])
+    assert.equal(moveBands(w,...args),w);
 });
 
 test('stagger, offsets, negative wrapping and gauge are independent of the band index',()=>{

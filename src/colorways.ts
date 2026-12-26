@@ -67,6 +67,23 @@ export function editRange(w:Way, first:number, last:number, patch:Partial<Band>)
   return {...w,bands:w.bands.map((b,i) => i >= first && i <= last ? {...b,...patch} : b)};
 }
 
+export function deleteBands(w:Way, first:number, last:number):Way {
+  const count = w.bands.length;
+  if (!integer(first,0,count-1) || !integer(last,first,count-1) || last-first+1===count) return w;
+  return {...w,bands:[...w.bands.slice(0,first),...w.bands.slice(last+1)]};
+}
+
+// Destination is the first index of the block in the finished order.
+export function moveBands(w:Way, first:number, last:number, destination:number):Way {
+  const size = last-first+1;
+  if (!integer(first,0,w.bands.length-1) || !integer(last,first,w.bands.length-1) ||
+      !integer(destination,0,w.bands.length-size) || destination===first) return w;
+  const bands = w.bands.slice();
+  const block = bands.splice(first,size);
+  bands.splice(destination,0,...block);
+  return {...w,bands};
+}
+
 // The vertical position in the finished piece determines the repeat, even
 // when color boundaries land partway through it. Only one horizontal tile is needed.
 export function fabricColors(p:Colorways, w:Way) {

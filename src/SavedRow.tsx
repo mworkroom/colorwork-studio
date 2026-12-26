@@ -9,6 +9,13 @@ type Props = {
   children: ReactNode;
 };
 
+export function TrashIcon() {
+  return <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none"
+    stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7M14 10v7" />
+  </svg>;
+}
+
 export function SavedRow({ kind, name, current, open, remove, children }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState(false);
@@ -32,10 +39,7 @@ export function SavedRow({ kind, name, current, open, remove, children }: Props)
       setFailed(false);
       dialog.current?.showModal();
     }}>
-      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none"
-        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7M14 10v7" />
-      </svg>
+      <TrashIcon />
     </button>
     <dialog ref={dialog} className="saved-confirm" aria-label={label} onCancel={e => {
       e.stopPropagation();
