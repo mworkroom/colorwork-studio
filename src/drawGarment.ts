@@ -4,10 +4,10 @@ import type { Garment, garmentSize } from './garment';
 // the length of a sleeve never scales, flips or restarts a repeat.
 export function drawGarment(ctx:CanvasRenderingContext2D, fabric:CanvasPattern,
   g:Garment, size:ReturnType<typeof garmentSize>, w:number, total:number, ratio:number, flat:boolean) {
-  const h=total*ratio, mid=w/2, shoulder=w*(100-g.shoulders)/200;
-  const slope=h*.055, under=h*g.armhole/100, depth=h*g.depth/100;
-  const neck=w*.17, edge=Math.min(w*g.edging/100,h*.065,(mid-neck-shoulder)*.44);
-  const sleeve=size.sleeve*ratio, out=size.margin, wrist=out*.48;
+  const h=(total+size.top)*ratio, mid=w/2, shoulder=w*(100-g.shoulders)/200;
+  const slope=size.slope*ratio, under=(size.top+total*g.armhole/100)*ratio, depth=size.depth*ratio;
+  const neck=w*.17, edge=size.edge*ratio;
+  const sleeve=(size.sleeve+size.top)*ratio, out=size.margin, wrist=out*.48;
   ctx.translate(out,0);
   const front=g.neckline==='round'
     ? `C${mid-neck} ${depth*1.32} ${mid+neck} ${depth*1.32} ${mid+neck} 0`

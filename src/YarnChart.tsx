@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Way } from './colorways';
 import { trims } from './garment';
-import { assign, bandNumbers, materials, promote, samePick, setRecord, slotNames, slots, suffix, type Choice, type Extra, type Slot, type YarnRow } from './yarn';
+import { bandNumbers, materials, promote, samePick, setRecord, slotNames, slots, type Choice, type Extra, type Slot, type YarnRow } from './yarn';
 import { YarnLibrary, yarnInfo, type Library } from './YarnLibrary';
 
 type Navigation = {
@@ -53,8 +53,8 @@ export function Materials({way,rows}:{way:Way;rows:YarnRow[]}) {
   const list=materials(way,rows);
   const ribbing=trims(way.garment);
   return <div className="y-table y-materials">
-    {ribbing.map(({name,hex})=><div key={name}>
-      <div><span><i style={{background:hex}}/>Color only</span><small>{hex}</small></div>
+    {ribbing.map(({name,hex,yarn})=><div key={name}>
+      <div>{yarn?<YarnValue value={yarn}/>:<span><i style={{background:hex}}/>Color only</span>}<small>{hex}</small></div>
       <div className="y-location"><strong>{name}</strong> Ribbing</div>
     </div>)}
     {!list.length&&!ribbing.length&&<p>No yarns in this colorway.</p>}
@@ -119,10 +119,9 @@ export function YarnPanel(props:Navigation & {
       <button onClick={remove}>Remove record</button>
       <button onClick={()=>{change(promote(way,index,extra));select({index,extra:-1});}}>Use for whole band</button>
     </div>}
-    {slot&&<YarnLibrary library={library} close={close} pick={{way,index,slot,suffix:extra<0?'':suffix(extra+1),
-      value:mix[slot],inherited:follows(way,current,slot),apply:(value,only,keepColors)=>{
-        if(extra<0)change(assign(way,index,slot,value,only,keepColors));
-        else editExtra({mix:{...mix,[slot]:value??'unset'}});
-      }}}/>}
+    {slot&&<YarnLibrary library={library} close={close} pick={extra<0?{way,index,slot,change}:{
+      alternative:'Band '+current.number+' · '+slotNames[slot],color:band[slot.startsWith('mc')?'mc':'cc'],
+      value:mix[slot],apply:(value:Choice)=>editExtra({mix:{...mix,[slot]:value}})
+    }}/>}
   </div>;
 }

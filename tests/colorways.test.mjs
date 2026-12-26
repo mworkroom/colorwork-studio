@@ -162,7 +162,7 @@ test('legacy rectangles, vest trim colors and hiding the mask preserve the same 
 test('sleeve length follows the body or stays fixed, with a lower bound below the armhole',()=>{
   const w=sample().ways[0];
   const garment=initialGarment(w,'sweater');
-  assert.equal(garmentSize({...w,garment},120).sleeve,108);
+  assert.equal(garmentSize({...w,garment},120).sleeve,120);
   const fixed={...w,garment:{...garment,sleeveRows:106}};
   assert.equal(garmentSize(fixed,138).sleeve,106);
   assert.equal(garmentSize(fixed,138).body,148);
@@ -170,6 +170,37 @@ test('sleeve length follows the body or stays fixed, with a lower bound below th
   assert.equal(garmentSize(tiny,120).sleeve,46);
   assert.equal(garmentSize(tiny,1).sleeve,5);
   assert.equal(garmentSize(tiny,1).rows,15);
+});
+
+test('first band only raises the neckline and shoulder without moving the repeat in a Spot chart',()=>{
+  const w={...resizeRows(sample().ways[0],138),width:102};
+  const ratio=22/26;
+  const g={...initialGarment(w,'sweater'),depth:5};
+  assert.equal(garmentSize({...w,garment:g},138,ratio).top,0);
+  for(const first of [1,6,9,15])for(const depth of [5,13,28,50])for(const edging of [0,3,6]){
+    const way=editRange(w,0,0,{length:first});
+    const saved=structuredClone(way);
+    const garment={...g,depth,edging,firstBandOnly:true};
+    const size=garmentSize({...way,garment},height(way),ratio);
+    assert.ok(size.depth+size.edge-size.top<=first/2+1e-6);
+    assert.ok(size.slope-size.top<=first/4+1e-6);
+    assert.equal(size.rows,size.top+height(way)+g.hemRows);
+    assert.deepEqual(way,saved);
+    assert.equal(garmentSize({...way,garment:{...garment,shape:'rectangle'}},height(way),ratio).top,0);
+  }
+});
+
+test('auto arm length matches the finished hem including cuffs and honors fixed rows',()=>{
+  const w=sample().ways[0];
+  const g={...initialGarment(w,'sweater'),hemRows:16,cuffRows:8,firstBandOnly:true};
+  for(const total of [120,138,146]){
+    const auto=garmentSize({...w,garment:g},total);
+    assert.equal(auto.sleeve+g.cuffRows,auto.body);
+    const longer=garmentSize({...w,garment:{...g,sleeveRows:165}},total);
+    assert.equal(longer.sleeve,165);
+    assert.equal(longer.rows,173+longer.top);
+  }
+  assert.equal(garmentSize({...w,garment:g},1024).sleeve,1024);
 });
 
 test('longer sleeves continue the motif with the final mix without adding bands or overwriting yarn notes',()=>{
@@ -192,7 +223,7 @@ test('longer sleeves continue the motif with the final mix without adding bands 
 
 test('invalid garment settings are rejected on project read',()=>{
   const p=sample(),w=p.ways[0],g=initialGarment(w,'vest');
-  for(const patch of [{shape:'other'},{neckline:'x'},{depth:51},{armhole:-1},{shoulders:101},
+  for(const patch of [{shape:'other'},{neckline:'x'},{firstBandOnly:'true'},{depth:51},{armhole:-1},{shoulders:101},
     {edging:NaN},{sleeveRows:0},{sleeveRows:1025},{hemRows:1.5},{cuffRows:-1},{neck:'#XYZ'},{arms:'red'}]){
     assert.throws(()=>readColorways({...p,ways:[{...w,garment:{...g,...patch}}]}));
   }

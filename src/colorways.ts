@@ -2,8 +2,8 @@ import { CLEAR, CODES, defaultGauge, validGauge, validSize, type Grid, type Gaug
 import type { Chart, PaletteEntry } from './model.ts';
 import type { FabricDirection } from './fabric.ts';
 import { isHex, reorder, validRecord, type YarnRecord } from './yarn.ts';
-import { validGarment, type Garment } from './garment.ts';
-export { isHex };
+import { limit, validGarment, type Garment } from './garment.ts';
+export { isHex, limit };
 
 export type Band = { mc:string; cc:string; length?:number; yarn?:YarnRecord };
 export type Way = { name:string; width:number; interval:number; bands:Band[]; garment?:Garment };
@@ -13,7 +13,6 @@ export type Colorways = {
   startX:number; startY:number; stagger:number;
   ways:Way[]; active:number;
 };
-export const limit = 1024;
 const integer = (n:number, min=1, max=limit) => Number.isInteger(n) && n >= min && n <= max;
 export const height = (w:Way) => w.bands.reduce((h,b) => h + (b.length ?? w.interval),0);
 
@@ -28,7 +27,7 @@ export function readColorways(raw:unknown) {
     ![p.startX,p.startY,p.stagger].every(n => integer(n,-limit)) ||
     !Array.isArray(p.ways) || !integer(p.active,0,p.ways.length-1) ||
     !p.ways.every(w => typeof w?.name === 'string' && integer(w.width) && integer(w.interval) &&
-      (w.garment===undefined || validGarment(w.garment,limit)) &&
+      (w.garment===undefined || validGarment(w.garment)) &&
       Array.isArray(w.bands) && integer(w.bands.length) &&
       w.bands.every(b => isHex(b?.mc) && isHex(b.cc) && (b.length === undefined || integer(b.length)) &&
         (b.yarn===undefined || validRecord(b.yarn))) &&

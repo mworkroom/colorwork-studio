@@ -1,4 +1,4 @@
-import { colorAt, type KnitChart, type Direction } from './knit.ts';
+import type { KnitChart, Direction } from './knit.ts';
 import type { SymbolKind } from './model.ts';
 import { knitRow } from './knitTriangle.ts';
 
@@ -21,12 +21,37 @@ export type Run = {
   count:number;
   symbol?:SymbolKind;
   boundary?:boolean;
+  marker?:boolean;
 };
 
-export function sequence(chart:KnitChart,offset:number) {
+// The physical markers stay in place when the work turns. Count from the
+// right edge of the worked stitches, after skipping blanks and No Stitch.
+function markTens(runs:Run[],stitches:number,fromRight:boolean) {
+  const marked:Run[] = [];
+  let remaining = fromRight ? 10 : stitches%10 || 10;
+  for (const run of runs) {
+    let left = run.count;
+    while (left > 0) {
+      const marker = remaining === 0;
+      if (marker) remaining = 10;
+      const count = Math.min(remaining,left);
+      const part:Run = {color:run.color,count};
+      if (marker) part.marker = true;
+      if (run.boundary && left === run.count) part.boundary = true;
+      if (run.symbol) part.symbol = run.symbol;
+      marked.push(part);
+      remaining -= count;
+      left -= count;
+    }
+  }
+  return marked;
+}
+
+export function sequence(chart:KnitChart,offset:number,markEveryTen=false) {
   const {meta,repeat} = chart;
   const y = meta.height-1-offset;
   const fromRight = readsFromRight(meta.direction,offset);
+  const back = meta.double && meta.direction !== 'round' && offset%2 === 1;
   const inBox = !!repeat && y >= repeat.top && y <= repeat.bottom;
   const row=chart.triangle && knitRow(chart.triangle,meta.width,offset);
   const left = inBox ? repeat.left : row?.from ?? 0;
@@ -37,9 +62,10 @@ export function sequence(chart:KnitChart,offset:number) {
   // The two boundaries describe one set. Never join its last run to the next set.
   for (let i=0;i<end-left;i++) {
     const x = fromRight ? end-1-i : left+i;
-    // A Combined square is one K/P pair. On return rows only the order
-    // changes: keep the printed color, including the two same-yarn codes.
-    const hex = colorAt(chart,y,x,'Combined');
+    // Use the knit yarn on the working face. The two same-yarn codes
+    // (pink and olive) keep their meaning on either side.
+    const code = chart.grid[y][x];
+    const hex = chart.palette[back && (code === 0 || code === 1) ? 1-code : code]?.hex;
     if (!hex) continue;
     const color = hex.toUpperCase();
     const symbol = chart.symbols[y*meta.width+x];
@@ -52,7 +78,7 @@ export function sequence(chart:KnitChart,offset:number) {
     // Each supported symbol produces one stitch, including SSK and K2tog.
     stitches++;
   }
-  return {inBox,runs,stitches,double:meta.double,row};
+  return {inBox,runs:markEveryTen ? markTens(runs,stitches,fromRight) : runs,stitches,double:meta.double,row};
 }
 
 export type Sequence = ReturnType<typeof sequence>;

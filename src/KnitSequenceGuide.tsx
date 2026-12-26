@@ -40,10 +40,10 @@ function YarnStrip({runs}:Pick<Sequence,'runs'>) {
     {scroll && <button style={{width:button}} aria-label="Earlier colors" disabled={!edges.left} onClick={() => page(-1)}>‹</button>}
     <div className="knit-track" ref={track} onScroll={measure}>
       <ol aria-label="Knitting order" style={{gap}}>
-        {runs.map(({color,count,symbol,boundary},i) => {
+        {runs.map(({color,count,symbol,boundary,marker},i) => {
           const ink = yarnInk(color);
-          return <li key={i} data-boundary={boundary} style={{width:tile,backgroundColor:color,color:ink}}
-            aria-label={(boundary?'Repeat boundary · ':'')+color+' · '+(symbol ?? count)}>
+          return <li key={i} data-boundary={boundary} data-marker={marker} style={{width:tile,backgroundColor:color,color:ink}}
+            aria-label={(marker?'Marker · ':'')+(boundary?'Repeat boundary · ':'')+color+' · '+(symbol ?? count)}>
             {symbol ? <><Glyph kind={symbol} size={24} stroke={ink} halo={false}/><span>{symbol}</span></> : count}
           </li>;
         })}
@@ -85,7 +85,7 @@ export function KnitSequenceGuide({guide,offset,repeats,setRepeats}:Props) {
   const {runs,inBox,stitches,double} = guide;
   const count = knitCount(stitches,double,true);
   return <>
-    {runs.length ? <YarnStrip key={offset} runs={runs}/> : <div className="knit-no-stitches">{guide.row?'No body stitches':'No stitches'}</div>}
+    {runs.length ? <YarnStrip key={offset+'-'+runs.length} runs={runs}/> : <div className="knit-no-stitches">{guide.row?'No body stitches':'No stitches'}</div>}
     {!guide.row && <div className="knit-totals">
       {inBox ? <button aria-label="Edit repeat count" onClick={() => setEditing(true)} aria-haspopup="dialog">
         Repeat · {count} × {repeats} = <b>{knitCount(stitches*repeats,double,true)}</b>

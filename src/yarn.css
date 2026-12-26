@@ -1,4 +1,13 @@
 .cw .motif-dialog:has(.y-library,.y-form){width:min(540px,95vw)}
+.cw-fields .y-color-button{display:flex;align-items:center;align-self:stretch;gap:9px;flex:1 1 0;min-height:60px;background:white;color:#233338;border:1px solid #c4cfd3;border-radius:7px;padding:8px;text-align:left}
+.y-color-button:hover{border-color:var(--accent);background:#f6fbfa}
+.y-color-button>i{flex:none;width:30px;height:36px;margin:0;border-radius:5px}
+.y-color-button>span{display:grid;min-width:0;gap:3px;overflow-wrap:anywhere}
+.y-color-button strong{font-size:14px;color:#45575e}
+.y-color-button span span{font-size:15px;line-height:1.3;word-break:keep-all}
+.y-custom{display:grid;gap:10px}
+.y-custom label{display:grid;gap:6px;font-weight:600}
+.y-custom input:not([type=color]){flex:1}
 .cw .motif-dialog[open]:has(.y-library),.y-library,.y-panel,.y-slots{display:flex;flex-direction:column}
 .y-library,.y-panel{gap:11px}
 .y-library{padding:16px 22px;min-height:0;overflow:auto}
@@ -22,7 +31,7 @@
 .y-color{gap:5px}
 .y-length{font-weight:600;color:var(--accent)}
 .cw .y-library .y-scope{display:flex;flex-wrap:wrap}
-.y-scope select{flex:auto}
+.y-scope select{flex:auto;width:0;min-width:0}
 .cw .y-library .y-preserve{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:28px}
 .cw .y-preserve input[type=checkbox]{width:19px;height:19px;min-height:19px;margin:0;accent-color:var(--accent)}
 .y-panel{flex:none}
@@ -55,6 +64,7 @@
   .cw .cw-side .segmented button,.cw .cw-tools .segmented button{padding-inline:7px}
 }
 @media(max-width:640px){
+  .cw .y-scope select{flex-basis:100%}
   .y-library{padding:12px}
   .y-library .cw-between button,.cw .y-states button{padding-inline:5px}
   .y-form .cw-fields,.y-result{flex-wrap:wrap}

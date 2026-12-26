@@ -97,6 +97,10 @@
 .knit-track li span{font-size:14px;margin-top:2px}
 .knit-track li[data-boundary=true]{position:relative}
 .knit-track li[data-boundary=true]::before{content:"";position:absolute;left:-4px;inset-block:1px;border-left:2px dashed #d3afff}
+/* Keep the divider inside the snapped slot so a page never starts with a clipped count. */
+.knit-track li[data-marker=true]{position:relative;margin-left:10px;max-width:44px;scroll-margin-left:10px}
+.knit-track li[data-marker=true]::after{content:"";position:absolute;left:-10px;inset-block:0;width:4px;border-radius:2px;background:#ffcf57}
+.knit-track li[data-marker=true][data-boundary=true]::before{left:-15px}
 .knit-shaping{display:grid;gap:4px;padding:7px 5px;color:#dce7e9;font-size:16px;line-height:1.35;font-variant-numeric:tabular-nums}
 .knit-shaping>div{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 16px}
 .knit-shaping span{overflow-wrap:anywhere;max-width:100%}
@@ -114,6 +118,8 @@
 .knit-repeat-form output{font-size:18px;font-weight:600;text-align:center;color:var(--accent)}
 .knit-options{padding:16px 22px;display:grid;gap:16px}
 .knit-options h3{font-size:16px;margin:0 0 9px}
+.knit-ten-option{display:flex;align-items:center;gap:10px;min-height:42px;font-size:16px;cursor:pointer}
+.knit-ten-option input{width:20px;height:20px;margin:0;accent-color:#17635c}
 .knit-options p{margin:8px 0 0;font-size:14px;color:var(--muted);line-height:1.4}
 .knit-choices,.knit-pens,.knit-fine{display:flex;gap:8px;align-items:center}
 .knit-options section button{background:white;border:1px solid #cbd1d6;color:#243035;font-size:15px;font-weight:600;border-radius:8px;min-height:42px;flex:1}

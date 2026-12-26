@@ -44,6 +44,10 @@ test('73 body pairs are read exactly once, split at real group boundaries in eit
     assert.deepEqual([full,period.span,after,border,cord,leftPart+rightPart],[2,32,75,2,6,9]);
     assert.deepEqual(guide.runs.map(r=>r.count),fixed==='right'?[9,32,32]:[32,32,9]);
     assert.equal(guide.runs.filter(r=>r.boundary).length,2);
+    const marked=sequence(c,141,true);
+    assert.equal(marked.runs.filter(r=>r.marker).length,7);
+    assert.equal(marked.runs.filter(r=>r.boundary).length,2);
+    assert.equal(marked.stitches,73);
     c.meta.direction='left';
     assert.deepEqual(sequence(c,141).runs.map(r=>r.count),guide.runs.map(r=>r.count).reverse());
     assert.deepEqual([140,141,142].map(i=>sequence(c,i).row.delta),[1,0,-1]);
@@ -106,7 +110,7 @@ test('ZIP restore, copy and chart paint, explicit replacement and offline positi
   assert.equal(colorAt(next,141,43,'Side A'),yarns.cc);
   assert.equal(colorAt(next,141,44,'Side A'),yarns.cc);
   assert.equal(sequence(next,141).stitches,73);
-  assert.equal(sequence(next,141).runs.find(r=>r.color===yarns.cc).count,2);
+  assert.equal(sequence(next,141).runs.find(r=>r.color===yarns.mc).count,2);
   const item={id:'copy',meta:original.meta,revision:1,positionRevision:3,position:{row:142,chartRevision:1,openedAt:1}};
   next.meta.initialRow=startRow(next.meta,item);
   const replaced={...item,revision:2,meta:next.meta};

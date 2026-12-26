@@ -10,8 +10,11 @@ const Swatch = memo(function Swatch({ project, way, unit, flat }:{
   const canvas = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const total=height(way);
-    const size=garmentSize(way,total);
-    const {width,height:count,colorAt} = fabricColors(project,way,size.sleeve);
+    const ratio=project.gauge.stitches/project.gauge.rows;
+    const size=garmentSize(way,total,ratio);
+    const fabric=fabricColors(project,way,size.sleeve);
+    const width=fabric.width,count=fabric.height+size.top;
+    const colorAt=(x:number,y:number)=>y<size.top ? way.bands[0].mc : fabric.colorAt(x,y-size.top);
     const target = document.createElement('canvas');
     if (flat) {
       target.width = width;
@@ -32,7 +35,6 @@ const Swatch = memo(function Swatch({ project, way, unit, flat }:{
     }
     const sheet = canvas.current!;
     if(way.garment && way.garment.shape!=='rectangle') {
-      const ratio=project.gauge.stitches/project.gauge.rows;
       const scale=Math.min(3072/Math.max(size.width,size.rows*ratio),Math.max(2,unit*2));
       sheet.width=Math.ceil(size.width*scale);
       sheet.height=Math.ceil(size.rows*ratio*scale);
@@ -75,7 +77,7 @@ export function ColorwayPreview({project,way,flat,zoom,maxRows,maxWidth,maxBands
   const fit = Math.min((size.width-78)/maxWidth,(size.height-30)/(maxRows*ratio));
   const unit = Math.max(.0001,fit)*zoom;
   const total = height(way);
-  const garment=garmentSize(way,total);
+  const garment=garmentSize(way,total,ratio);
   const shaped=way.garment && way.garment.shape!=='rectangle';
   const rowHeight = unit*ratio;
   const ranges = spans(way);
@@ -84,7 +86,8 @@ export function ColorwayPreview({project,way,flat,zoom,maxRows,maxWidth,maxBands
   const spacing = Math.min(21,Math.max(18,Math.min((size.height-30)/maxBands,shaped?total*rowHeight/ranges.length:21)));
   const space = Math.max(maxRows*rowHeight,maxBands*spacing);
   const top = (space-maxRows*rowHeight)/2;
-  const centers = ranges.map(({start,end})=>(start+end)*rowHeight/2);
+  const offset = garment.top*rowHeight;
+  const centers = ranges.map(({start,end})=>offset+(start+end)*rowHeight/2);
   const marks = centers.slice();
   let prev = -top-spacing/2;
   for (let i=0;i<marks.length;i++) {
@@ -92,8 +95,8 @@ export function ColorwayPreview({project,way,flat,zoom,maxRows,maxWidth,maxBands
     prev = marks[i] = Math.min(latest,Math.max(prev+spacing,centers[i]));
   }
   const first = selection?.[0], last = selection?.[1];
-  const start = first===undefined ? undefined : Math.min(marks[first]-spacing/2,ranges[first].start*rowHeight);
-  const end = last===undefined ? undefined : Math.max(marks[last]+spacing/2,ranges[last].end*rowHeight);
+  const start = first===undefined ? undefined : Math.min(marks[first]-spacing/2,offset+ranges[first].start*rowHeight);
+  const end = last===undefined ? undefined : Math.max(marks[last]+spacing/2,offset+ranges[last].end*rowHeight);
   useLayoutEffect(()=>{
     const view = area.current!;
     if(start===undefined || end===undefined || view.scrollHeight<=view.clientHeight) return;
@@ -117,13 +120,13 @@ export function ColorwayPreview({project,way,flat,zoom,maxRows,maxWidth,maxBands
             const active = selection && i >= selection[0] && i <= selection[1];
             const delta = marks[i]-centers[i];
             const label = <>
-              <span className="cw-index" style={{top:marks[i]-start*rowHeight,lineHeight:(spacing-1)+'px'}}>{i+1}</span>
+              <span className="cw-index" style={{top:marks[i]-offset-start*rowHeight,lineHeight:(spacing-1)+'px'}}>{i+1}</span>
               {(shaped||Math.abs(delta)>1) && <svg aria-hidden="true" width="20" height="1">
                 <line x1="0" y1={delta} x2="20" y2="0" stroke="#92a3ae"/>
                 {shaped&&<line x1="20" x2={20+(garment.margin+way.width*.34)*unit} stroke="#bfd0d5" strokeDasharray="3 4"/>}
               </svg>}
             </>;
-            const style = {top:start*rowHeight,height:(end-start)*rowHeight};
+            const style = {top:offset+start*rowHeight,height:(end-start)*rowHeight};
             return pick ? <button key={i} className="cw-stripe" style={style} aria-pressed={!!active}
               aria-label={'Band '+(i+1)} title={'Band '+(i+1)+' · rows '+(start+1)+'–'+end}
               onClick={e=>pick(i,e.shiftKey)}>{label}</button> :

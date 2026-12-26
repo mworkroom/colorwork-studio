@@ -71,19 +71,66 @@ test('Combined reads each chart row once and counts one pair per square', () => 
   const white = count => ({color:'#FFFFFF',count});
   const first = sequence(c,0), second = sequence(c,1);
   assert.deepEqual(first.runs,[black(1),white(2),black(2),white(2),black(1)]);
-  assert.deepEqual(second.runs,[white(2),black(2),white(2),black(2)]);
+  assert.deepEqual(second.runs,[black(2),white(2),black(2),white(2)]);
   for (const row of [first,second]) assert.equal(knitCount(row.stitches,row.double,true),'8 pairs');
 });
 
-test('All four Combined codes keep their printed colors on both passes', () => {
+test('Flat Combined swaps mixed pairs on WS without reversing the row twice or changing the chart', () => {
   const c = combined(['0110','0110'],['1010','1010']);
   const colors = ['#000000','#FFFFFF','#ED999F','#708336'];
+  const back = [colors[1],colors[0],colors[2],colors[3]];
   const order = i => sequence(c,i).runs.map(r=>r.color);
   assert.deepEqual(order(0),[...colors].reverse());
-  assert.deepEqual(order(1),colors);
+  assert.deepEqual(order(1),back);
   c.meta.direction = 'left';
   assert.deepEqual(order(0),colors);
+  assert.deepEqual(order(1),[...back].reverse());
+  c.meta.direction = 'round';
   assert.deepEqual(order(1),[...colors].reverse());
+  assert.deepEqual(c.grid,[[0,1,2,3],[0,1,2,3]]);
+});
+
+function groups(guide) {
+  const counts = [0];
+  for (const run of guide.runs) {
+    if (run.marker) counts.push(0);
+    counts[counts.length-1] += run.count;
+  }
+  return counts;
+}
+
+test('Row 12 of 48 pairs starts with eight from the left, splitting pink across the first marker',()=>{
+  const c = combined(Array(12).fill('0'.repeat(48)));
+  c.grid[0].splice(0,12,0,0,1,0,0,0,1,2,2,2,3,3);
+  const plain = sequence(c,11);
+  assert.deepEqual(plain.runs.slice(0,6).map(r=>[r.color,r.count]),[
+    ['#FFFFFF',2],['#000000',1],['#FFFFFF',3],['#000000',1],['#ED999F',3],['#708336',2],
+  ]);
+  assert.deepEqual(groups(plain),[48]);
+  const marked = sequence(c,11,true);
+  assert.deepEqual(groups(marked),[8,10,10,10,10]);
+  assert.deepEqual(marked.runs.slice(4,6),[
+    {color:'#ED999F',count:1},{color:'#ED999F',count:2,marker:true},
+  ]);
+  assert.deepEqual(groups(sequence(c,10,true)),[10,10,10,10,8]);
+  assert.equal(marked.stitches,48);
+  c.palette[0].hex='#163e46';
+  c.palette[1].hex='#eff0d4';
+  assert.deepEqual(sequence(c,11).runs.slice(0,2).map(r=>r.color),['#EFF0D4','#163E46']);
+});
+
+test('Markers count actual worked stitches inside one repeat and preserve symbol boundaries',()=>{
+  const c = chart('1'+'.'+'0'.repeat(21)+'1');
+  c.repeat={left:1,right:22,top:0,bottom:0};
+  c.grid[0][17]=NO_STITCH;
+  c.symbols[11]='SSK';
+  const guide=sequence(c,0,true);
+  assert.equal(guide.stitches,20);
+  assert.deepEqual(groups(guide),[10,10]);
+  assert.deepEqual(guide.runs.map(r=>r.symbol ?? r.count),[10,'SSK',9]);
+  assert.equal(guide.runs[1].marker,true);
+  assert.deepEqual(sequence(chart('00'),0,true).runs,sequence(chart('00'),0).runs);
+  assert.deepEqual(sequence(chart('...'),0,true).runs,[]);
 });
 
 test('Color contrast works for light and dark yarns', () => {

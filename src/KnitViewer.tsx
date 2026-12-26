@@ -70,8 +70,8 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
   const writing = useRef(false);
   const offset = (row-meta.first)/meta.step;
   const fromRight = readsFromRight(meta.direction,offset) !== (!!chart.triangle && face==='Side B');
-  const guide = useMemo(() => view.collapsed || face !== 'Combined' ? null : sequence(chart,offset),
-    [chart,offset,view.collapsed,face]);
+  const guide = useMemo(() => view.collapsed || face !== 'Combined' ? null : sequence(chart,offset,view.markEveryTen),
+    [chart,offset,view.collapsed,view.markEveryTen,face]);
 
   const blocked = status === 'conflict' || sync.conflicts.has(item.id) ||
     !local || local.revision !== item.revision || (status === 'saved' && local.ticket !== saved.current.ticket);
@@ -224,8 +224,13 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
             <button aria-pressed={view.collapsed} onClick={() => change({collapsed:true})}>Compact</button>
             <button onClick={() => change({lift:0,collapsed:false})}>Reset height</button>
           </div>
+          <label className="knit-ten-option">
+            <input type="checkbox" checked={view.markEveryTen}
+              onChange={e => change({markEveryTen:e.target.checked})}/>
+            Mark every 10 {meta.double ? 'pairs' : 'stitches'} from the right
+          </label>
           <p>Drag the floating guide up or down. Tap the row number to find your place. Compact hides the color sequence.</p>
-          {meta.double && <p>Combined shows the knitting order. Each square counts as one pair.</p>}
+          {meta.double && <p>Combined counts one pair per square. The guide swaps MC and CC on return rows.</p>}
         </section>
         <button className="primary-button" onClick={() => setSettings(false)}>Done</button>
       </div>

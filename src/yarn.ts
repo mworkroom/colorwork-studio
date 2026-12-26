@@ -22,7 +22,7 @@ export function lengthPer100g({meters,strands}:Pick<Picked,'meters'|'strands'>) 
   return meters && strands ? meters / strands : undefined;
 }
 export const isHex = (value:unknown):value is string => typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
-function validPick(p:Picked) {
+export function validPick(p:Picked) {
   return !!p && typeof p.id==='string' && !!p.id && p.id.length<=256 &&
     typeof p.name==='string' && !!p.name.trim() && isHex(p.hex) &&
     (p.meters===undefined || Number.isFinite(p.meters) && p.meters>0) &&
@@ -61,6 +61,19 @@ export function endOfRun(w:Way,index:number,slot:Slot) {
   while(end+1<w.bands.length && w.bands[end+1].yarn?.mix?.[slot]===undefined) end++;
   return end;
 }
+export type YarnScope='one'|'color'|'run'|'custom'|'all';
+export function yarnRange(w:Way,index:number,slot:Slot,scope:YarnScope='one',from=index,to=index) {
+  if(scope==='all')return [0,w.bands.length-1];
+  if(scope==='custom')return [from,to];
+  if(scope==='one')return [index,index];
+  const end=endOfRun(w,index,slot);
+  if(scope==='run')return [index,end];
+  const role=slot.startsWith('mc')?'mc':'cc';
+  const color=w.bands[index][role].toUpperCase();
+  let last=index;
+  while(last<end && w.bands[last+1][role].toUpperCase()===color)last++;
+  return [index,last];
+}
 export function samePick(a:Choice,b:Choice) {
   return a===b || (typeof a==='object' && typeof b==='object' && a.id===b.id && a.hex===b.hex &&
     a.name===b.name && a.meters===b.meters && a.strands===b.strands);
@@ -75,8 +88,15 @@ export function setRecord(w:Way,index:number,patch:Partial<YarnRecord>):Way {
 // Missing means "follow above". Explicit unset restores an undecided run,
 // including after a one-band edit at the very beginning of a project.
 export function assign(w:Way,index:number,slot:Slot,value:Choice|undefined,only=false,keepColors=false):Way {
+  return assignRange(w,index,only?index:endOfRun(w,index,slot),slot,value,keepColors);
+}
+
+// Write one start, remove only this column's interior boundaries, and restore
+// the original inherited value immediately after the edited range.
+export function assignRange(w:Way,index:number,end:number,slot:Slot,value:Choice|undefined,keepColors=false,matchPreview=false):Way {
+  if(!Number.isInteger(index)||!Number.isInteger(end)||index<0||index>end||end>=w.bands.length)
+    throw new Error('Invalid band range.');
   const previous=resolveMixes(w);
-  const end=only ? index : endOfRun(w,index,slot);
   const effective=value ?? previous[index-1]?.[slot] ?? 'unset';
   const role=slot==='mcBase'?'mc':slot==='ccBase'?'cc':undefined;
   const bands=w.bands.slice();
@@ -87,13 +107,14 @@ export function assign(w:Way,index:number,slot:Slot,value:Choice|undefined,only=
     bands[i]={...b,yarn:{...b.yarn,mix}};
   }
   write(index,value);
-  if(only && bands[index+1] && bands[index+1].yarn?.mix?.[slot]===undefined &&
-    !samePick(effective,previous[index+1][slot])) write(index+1,previous[index+1][slot]);
+  for(let i=index+1;i<=end;i++)if(bands[i].yarn?.mix?.[slot]!==undefined)write(i,undefined);
+  if(bands[end+1] && bands[end+1].yarn?.mix?.[slot]===undefined &&
+    !samePick(effective,previous[end+1][slot])) write(end+1,previous[end+1][slot]);
   if(!keepColors && role && typeof effective==='object') {
     for(let i=index;i<=end;i++) {
       const old=previous[i][slot];
       // Changing only the strand count keeps a manually adjusted preview.
-      if(typeof old!=='object' || old.id!==effective.id || old.hex!==effective.hex)
+      if(matchPreview || typeof old!=='object' || old.id!==effective.id || old.hex!==effective.hex)
         bands[i]={...bands[i],[role]:effective.hex};
     }
   }

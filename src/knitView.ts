@@ -5,7 +5,7 @@ export const highlighters = {
 };
 export type ViewOptions = {
   fixed:boolean; pen:keyof typeof highlighters; markers:number[];
-  lift:number; collapsed:boolean; zoom:number | 'auto' | 'fit'; repeats:number;
+  lift:number; collapsed:boolean; zoom:number | 'auto' | 'fit'; repeats:number; markEveryTen:boolean;
 };
 
 export const clamp = (n:number,low:number,high:number) => Math.min(high,Math.max(low,n));
@@ -23,6 +23,7 @@ export function viewOptions(raw:unknown,width:number):ViewOptions {
   return {
     fixed:v?.fixed === true, collapsed:v?.collapsed === true, markers,
     repeats:validRepeats(v?.repeats) ? v.repeats : 1,
+    markEveryTen:v?.markEveryTen === true,
     pen:v?.pen && Object.hasOwn(highlighters,v.pen) ? v.pen : 'Lemon',
     lift:typeof v?.lift === 'number' && Number.isFinite(v.lift) ? clamp(v.lift,0,.48) : 0,
     zoom:v?.zoom === 'fit' ? 'fit' : typeof v?.zoom === 'number' && Number.isFinite(v.zoom) ? clamp(Math.round(v.zoom),1,maxZoom) : 'auto',

@@ -110,8 +110,9 @@ function Editor({p,save,editRepeat,library}:{p:Colorways;save:Save;editRepeat:bo
     setCompare(undefined);setRange([0,0]);setExtra(-1);
   }
   const shown=shapeDraft?.way===way?{...way,garment:shapeDraft.garment}:way;
-  const size=garmentSize(shown,height(shown));
-  const second=other?garmentSize(other,height(other)):size;
+  const ratio=p.gauge.stitches/p.gauge.rows;
+  const size=garmentSize(shown,height(shown),ratio);
+  const second=other?garmentSize(other,height(other),ratio):size;
   const preview={project:draft?{...p,pattern:draft}:p,flat,zoom,
     maxBands:Math.max(way.bands.length,other?.bands.length??0),
     maxRows:Math.max(size.rows,second.rows),maxWidth:Math.max(size.width,second.width)};
@@ -168,8 +169,8 @@ function Editor({p,save,editRepeat,library}:{p:Colorways;save:Save;editRepeat:bo
           if(s==='Yarn')select(current);
           else {setPanel(s);setExtra(-1);setView('fabric');}
         }}>{s}</button>)}</div>
-      {panel==='Bands'?<ColorwayBands key={active} way={way} selection={selection} select={setRange} change={change}/>:
-        panel==='Shape'?<ColorwayShape key={active} way={way} draft={shown} rowsPer10={p.gauge.rows}
+      {panel==='Bands'?<ColorwayBands key={active} way={way} library={library} selection={selection} select={setRange} change={change}/>:
+        panel==='Shape'?<ColorwayShape key={active} way={way} library={library} draft={shown} size={size} rowsPer10={p.gauge.rows}
           preview={garment=>setShapeDraft(garment?{way,garment}:undefined)} change={change}/>:
         panel==='Yarn'?<YarnPanel {...navigation} library={library} change={change} slot={slot} close={()=>setSlot(undefined)}/>:
         <RepeatPanel p={p} way={way} change={change} update={update} draft={setDraft}/>}

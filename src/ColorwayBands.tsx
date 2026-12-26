@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { deleteBands, editRange, height, isHex, limit, moveBands, spans, type Band, type Way } from './colorways';
+import { deleteBands, editRange, height, limit, moveBands, spans, type Band, type Way } from './colorways';
+import { ColorButton, YarnLibrary, type Library } from './YarnLibrary';
+import { resolveMixes } from './yarn';
 import { TrashIcon } from './SavedRow';
 
 export function NumberField({label,value,min=1,max=limit,onChange,decimal=false}:{
@@ -14,24 +16,9 @@ export function NumberField({label,value,min=1,max=limit,onChange,decimal=false}
     }}/></label>;
 }
 
-export function ColorField({role,value,apply}:{role:string;value:string;apply:(s:string)=>void}) {
-  const [draft,setDraft] = useState<string>();
-  return <div className="cw-ink">
-    <input type="color" aria-label={role+' color'} value={value} onChange={e=>apply(e.target.value.toUpperCase())}/>
-    <label>{role}<input aria-label={role+' hex'} value={draft ?? value} placeholder="#RRGGBB" maxLength={7}
-      onKeyDown={e=>{if(e.key==='Enter') e.currentTarget.blur();}}
-      onChange={e=>{
-        const raw=e.target.value;
-        setDraft(raw);
-        const hex=raw.startsWith('#')?raw:'#'+raw;
-        if(isHex(hex)) apply(hex.toUpperCase());
-      }} onBlur={()=>setDraft(undefined)}/></label>
-  </div>;
-}
+type Props = {way:Way; library:Library; selection:number[]; select:(range:number[])=>void; change:(w:Way)=>void};
 
-type Props = {way:Way; selection:number[]; select:(range:number[])=>void; change:(w:Way)=>void};
-
-export function ColorwayBands({way,selection,select,change}:Props) {
+export function ColorwayBands({way,library,selection,select,change}:Props) {
   const [first,last] = selection;
   const selected = way.bands[first];
   const ranges = spans(way);
@@ -53,8 +40,8 @@ export function ColorwayBands({way,selection,select,change}:Props) {
     observer.observe(box);
     return ()=>observer.disconnect();
   },[first,last]);
-  const [role,setRole] = useState<'mc'|'cc'>('cc');
-  const colors = Array.from(new Set(way.bands.flatMap(b=>[b.mc,b.cc])));
+  const [slot,setSlot] = useState<'mcBase'|'ccBase'>();
+  const mix=resolveMixes(way)[first];
   const patch = (v:Partial<Band>)=>change(editRange(way,first,last,v));
   const length = selected.length ?? way.interval;
   const maxLength = Math.floor((limit-height(way)+ranges[last].end-ranges[first].start)/(last-first+1));
@@ -111,16 +98,12 @@ export function ColorwayBands({way,selection,select,change}:Props) {
             el.value=uniform?String(length):'';
           }}/></label>
       </div>
-      <div className="cw-fields" key={first+'-'+last}>
-        {(['mc','cc'] as const).map(key=><ColorField key={key} role={key.toUpperCase()} value={selected[key]}
-          apply={hex=>{setRole(key);patch({[key]:hex});}}/>)}
+      <div className="cw-fields">
+        <ColorButton label="MC" color={selected.mc} value={mix.mcBase} open={()=>setSlot('mcBase')}/>
+        <ColorButton label="CC" color={selected.cc} value={mix.ccBase} open={()=>setSlot('ccBase')}/>
       </div>
-      <div className="cw-palette"><select aria-label="Apply swatch to" value={role} onChange={e=>setRole(e.target.value as 'mc'|'cc')}>
-        <option value="mc">MC</option><option value="cc">CC</option></select>
-        <div>{colors.map(color=><button key={color} style={{background:color}} aria-label={'Apply '+color+' to '+role.toUpperCase()}
-          title={color} onClick={()=>patch({[role]:color})}/>)}</div>
-      </div>
-      {first!==last && <small>First band shown. Only edits apply to all.</small>}
+      {first!==last && <small>Band {first+1} shown. Choose Custom range to apply to bands {first+1}–{last+1}.</small>}
+      {slot&&<YarnLibrary library={library} close={()=>setSlot(undefined)} pick={{way,index:first,last,slot,change}}/>}
     </div>
     <div className="cw-line cw-legend"><span>No.</span><span>MC</span><span>CC</span><span>Rows</span></div>
     <div className="cw-list" ref={list}>

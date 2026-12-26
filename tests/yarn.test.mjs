@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {assign,bandNumbers,endOfRun,lengthPer100g,materials,promote,readYarn,resolveMixes,setRecord,snapshot,yarnRows} from '../src/yarn.ts';
+import {assign,assignRange,bandNumbers,endOfRun,lengthPer100g,materials,promote,readYarn,resolveMixes,setRecord,snapshot,yarnRange,yarnRows} from '../src/yarn.ts';
+import {initialGarment,trims,withTrim} from '../src/garment.ts';
 import {newColorways,readColorways,moveBands,deleteBands,height,editRange} from '../src/colorways.ts';
 import {encode,decode,localCopy,normalize} from '../src/cloudFormat.ts';
 import {backupArchive,readBackup,planRestore} from '../src/backupFormat.ts';
@@ -12,6 +13,58 @@ const a=snapshot(yarn,4);
 const b=snapshot({...yarn,id:'cream',hex:'#FEFACD',name:'Cream'},6);
 const project=()=>newColorways('Test',['01','10'],{mc:'#CCCCCC',cc:'#000000'});
 const base=()=>assign(project().ways[0],0,'mcBase',a);
+
+test('picker defaults to one band on both sides and detects consecutive role colors and yarn boundaries',()=>{
+  let w=editRange(base(),3,7,{mc:'#ABCDEF'});
+  w=editRange(w,4,4,{mc:'#abcdef',cc:'#123456'});
+  for(const slot of ['mcBase','ccBase','mcMohair','ccMohair']){
+    assert.deepEqual(yarnRange(w,3,slot),[3,3]);
+    assert.deepEqual(yarnRange(w,3,slot,'all'),[0,9]);
+    assert.deepEqual(yarnRange(w,3,slot,'custom',1,7),[1,7]);
+  }
+  assert.deepEqual(yarnRange(w,3,'mcBase','color'),[3,7]);
+  assert.deepEqual(yarnRange(w,3,'ccBase','color'),[3,3]);
+  assert.deepEqual(yarnRange(w,3,'mcBase','run'),[3,9]);
+  w=assign(w,6,'mcBase',b,false,true);
+  assert.deepEqual(yarnRange(w,4,'mcBase','color'),[4,5]);
+  assert.deepEqual(yarnRange(w,4,'mcMohair','color'),[4,7]);
+  assert.deepEqual(yarnRange(w,9,'ccBase','color'),[9,9]);
+});
+
+test('custom yarn spans replace only the requested column, retaining inherited values outside the span',()=>{
+  let w=assign(withExtra(),4,'mcBase',b);
+  w=assign(w,2,'ccBase',a);
+  w=assign(w,3,'mcMohair',b);
+  const original=structuredClone(w);
+  const next=assignRange(w,1,6,'mcBase',a);
+  assert.deepEqual(w,original);
+  assert.deepEqual(resolveMixes(next).map(m=>m.mcBase),[a,a,a,a,a,a,a,b,b,b]);
+  assert.deepEqual(next.bands.map(x=>x.mc),[a,a,a,a,a,a,a,b,b,b].map(x=>x.hex));
+  assert.equal(next.bands[3].yarn.memo,'Original');
+  assert.deepEqual(next.bands[3].yarn.extras,w.bands[3].yarn.extras);
+  assert.equal(endOfRun(next,1,'mcBase'),6);
+  for(const slot of ['ccBase','mcMohair','ccMohair'])
+    assert.deepEqual(resolveMixes(next).map(m=>m[slot]),resolveMixes(w).map(m=>m[slot]));
+  const all=assignRange(next,0,9,'mcBase',b,true);
+  assert.ok(resolveMixes(all).every(m=>m.mcBase===b));
+  assert.deepEqual(all.bands.map(x=>x.mc),next.bands.map(x=>x.mc));
+  for(const range of [[-1,2],[1,0],[0,10],[0,1.2]])assert.throws(()=>assignRange(w,...range,'ccBase',a));
+});
+
+test('trim yarn snapshots round-trip with the project and a custom trim affects only its own link',async()=>{
+  const p=project(),w=p.ways[0];
+  const vest=withTrim(withTrim(initialGarment(w,'vest'),'neck',a.hex,a),'arms',b.hex,b);
+  w.garment=vest;
+  assert.deepEqual(trims(vest).map(t=>t.yarn),[a,b,undefined]);
+  assert.deepEqual(trims({...vest,shape:'sweater'}).map(t=>t.yarn),[a,undefined,undefined]);
+  const entry={kind:'colorways',id:p.id,value:p};
+  assert.deepEqual(await readBackup(await backupArchive([entry])),[entry]);
+  const custom=withTrim(vest,'arms','#FFFFFF');
+  assert.deepEqual(custom.yarns,{neck:a});
+  assert.equal(vest.yarns.arms,b);
+  for(const yarns of [{neck:{...a,name:''}},{bad:a},{cuffs:null},[]])
+    assert.throws(()=>readColorways({...p,ways:[{...w,garment:{...vest,yarns}}]}));
+});
 
 test('original strand length, optional fields and library validation',()=>{
   assert.equal(lengthPer100g(a),375);
