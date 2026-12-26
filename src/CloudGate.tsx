@@ -11,7 +11,7 @@ import { downloadBlob } from './storage';
 import './cloud.css';
 
 type Stage = 'checking' | 'backup' | 'ready' | 'failed' | 'local';
-const names = {motif:'Motifs',recovery:'Recovery copies',recolor:'Recolor projects',composer:'Composer projects',colorways:'Colorways projects'};
+const names = {motif:'Motifs',recovery:'Recovery copies',recolor:'Recolor projects',composer:'Composer projects',colorways:'Colorways projects',yarn:'Yarn Library'};
 
 function Status({state,local,retry,backups}: {state:Report;local:boolean;retry:()=>void;backups:()=>void}) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -39,7 +39,7 @@ function Status({state,local,retry,backups}: {state:Report;local:boolean;retry:(
         : state.failed ? <p role="alert">Could not verify all changes. Keep this browser’s data. Sync will retry automatically.</p>
         : state.updates ? <p>Cloud changes are available. Reload to open them. Local edits will be kept.</p>
         : state.pending ? <p>Checking changes and saving to the cloud…</p>
-        : <p>Recolor, Motifs, recovery copies, Composer and Colorways are up to date.</p>}
+        : <p>Recolor, Motifs, recovery copies, Composer, Colorways and Yarn Library are up to date.</p>}
       {state.conflicts.length > 0 && <p>Conflicts · {state.conflicts.join(', ')}</p>}
       {state.copied.length > 0 && <p>Local edits saved separately · {state.copied.join(', ')}</p>}
       {!local && state.lastCheck && <p>Last checked · {new Date(state.lastCheck).toLocaleString()}</p>}
@@ -70,7 +70,7 @@ export function CloudGate({owner,knit,children}:{owner:string;knit:KnitApi;child
     async function open() {
       await prepareRecolor(owner);
       if (!localStorage.getItem(flag)) {
-        const entries = await inventory();
+        const entries = await inventory(owner);
         if (signal.aborted) return;
         if (entries.length) {
           const zip = await backupArchive(entries);

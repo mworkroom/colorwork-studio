@@ -4,10 +4,10 @@
 
 ## 다음 세션에서 시작할 곳
 
-**다음 개발은 [Phase 7 기획서](colorways-yoke.md)의 7C다.** 7A 편물 미리보기와 7B 반복 배색을 로컬 구현했다. 5E에서 실제 뜨개 중 발견하는 문제는 개별 수정으로 다룬다.
+**다음 개발은 [Phase 7 기획서](colorways-yoke.md)의 7D다.** 7A 편물 미리보기, 7B 반복 배색과 7C 실 조합 기록을 로컬 구현했다. 5E에서 실제 뜨개 중 발견하는 문제는 개별 수정으로 다룬다.
 
-1. `git status -sb`와 최근 커밋을 확인하고 [7B 검증 결과](devlog/2026-12-27.md)를 읽는다. 배포 전 [Colorways 마이그레이션](../supabase/migrations/20261226150000_colorways.sql)의 적용 여부를 확인한다.
-2. 7C에서 계정별 Yarn Library와 배색안별 Yarn Chart를 연결한다. 기본 굵기와 원사 기준 합수, 빈칸의 이전 값 상속, 구간별 변경과 메모를 지원한다.
+1. `git status -sb`와 최근 커밋, [7C 검증 결과](devlog/2026-12-27.md)를 확인한다. 배포 전 [Colorways](../supabase/migrations/20261226150000_colorways.sql)와 [Yarn Library](../supabase/migrations/20261226165000_yarn_library.sql) 순으로 운영 DB 적용 여부를 점검한다. PC와 iPad 간 실 저장, 조합·메모 수정과 재열람을 확인한다.
+2. 7D에서 스웨터·베스트 마스크와 부위별 고무단 색을 지원한다. 소매 길이를 조절해도 몸판 배색과 실 조합이 유지되어야 한다.
 
 이전 개발 로그에서 4D로 계획한 전체 백업은 이번 계획에서 **4G**로 옮겼다. 4D~4F에서 저장 형식, 로그인, 클라우드 자동 저장을 먼저 정한다.
 
@@ -52,8 +52,8 @@
 | 6G | Knit 전달, 오프라인과 통합 검증 | `9bddb64`, Chrome 모의 서버 검증 |
 | 7A | 사각형 편물과 공통 코 방향 미리보기 | 로컬 구현, Chrome 모의 서버 검증 |
 | 7B | Colorways 반복 배색과 배색안 비교 | 로컬 구현, Chrome 모의 서버 검증, 운영 DB 적용 전 |
-| 7C | Yarn Library, Yarn Chart와 Supabase 동기화 | 다음 개발 |
-| 7D | 의류 마스크, 고무단과 소매 | 계획 |
+| 7C | Yarn Library, Yarn Chart와 Supabase 동기화 | 로컬 구현, Chrome 모의 서버 검증, 운영 DB 적용 전 |
+| 7D | 의류 마스크, 고무단과 소매 | 다음 개발 |
 | 7E | Recolor 차트 전달, 원형 Yoke와 탑다운 변환, Knit 연동 | 계획 |
 
 ## Phase 4 — 데이터 보호와 클라우드 환경

@@ -6,7 +6,10 @@ export const DB_NAME = 'colorwork-studio';
 export const MOTIFS = 'colorwork-studio:motifs:v1';
 export const COMPOSER = 'colorwork-studio:scarves:v1';
 export const COLORWAYS = 'colorwork-studio:colorways:v1';
-export const projectKind = (db:string) => db === DB_NAME ? 'recolor' : db === COLORWAYS ? 'colorways' : 'composer';
+const yarnPrefix = 'colorwork-studio:yarns:v1:';
+export const yarnDatabase = (owner:string) => yarnPrefix+owner;
+export const projectKind = (db:string) => db === DB_NAME ? 'recolor' : db === COLORWAYS ? 'colorways' :
+  db.startsWith(yarnPrefix) ? 'yarn' : 'composer';
 export const records = () => IDBKeyRange.upperBound([], true);
 export function saved(...keys: Key[]) {
   window.dispatchEvent(new CustomEvent('colorwork-saved', {detail:keys}));

@@ -1,0 +1,64 @@
+.cw .motif-dialog:has(.y-library,.y-form){width:min(540px,95vw)}
+.cw .motif-dialog[open]:has(.y-library),.y-library,.y-panel,.y-slots{display:flex;flex-direction:column}
+.y-library,.y-panel{gap:11px}
+.y-library{padding:16px 22px;min-height:0;overflow:auto}
+.y-library .cw-between input,.y-panel select{flex:1}
+.y-results{overflow:auto;overscroll-behavior:contain;min-height:76px;max-height:40vh;border-block:1px solid var(--line)}
+.y-result,.y-name,.y-color,.y-scope{display:flex;align-items:center;gap:8px;min-width:0}
+.y-result{padding:5px 0;justify-content:space-between}
+.y-results p{padding:12px}
+.y-result+.y-result{border-top:1px solid #e9eeef}
+.y-name{overflow-wrap:anywhere;text-align:left}
+.y-name strong{font-size:15px;font-weight:600}
+.y-name small,.y-panel label,.y-form label,.y-table small,.y-slots small{display:block}
+.y-name i{flex:none;margin:0;width:25px;height:25px}
+.y-result>button,.y-slots button,.y-table button{border:none;background:transparent;color:inherit;width:100%;text-align:left;padding:7px;font:inherit}
+.y-result>button{border-radius:5px}
+.y-result>button[aria-pressed=true],.y-table tr[aria-selected=true]{background:#e3f2ef}
+.y-result>button:hover,.y-slots button:hover,.y-table button:hover{background:#edf4f3}
+.cw .y-form label,.y-panel label,.y-scope{font-size:15px;color:#394c53;font-weight:600}
+.y-form label>input,.y-panel textarea{width:100%;display:block;margin-top:5px}
+.cw .y-color input[type=color]{width:40px;flex:none;padding:2px}
+.y-color{gap:5px}
+.y-length{font-weight:600;color:var(--accent)}
+.cw .y-library .y-scope{display:flex;flex-wrap:wrap}
+.y-scope select{flex:auto}
+.cw .y-library .y-preserve{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:28px}
+.cw .y-preserve input[type=checkbox]{width:19px;height:19px;min-height:19px;margin:0;accent-color:var(--accent)}
+.y-panel{flex:none}
+.y-panel .cw-between>button[aria-label]{width:42px;height:40px}
+.y-slots{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.y-slots button{display:grid;grid-template-columns:99px 1fr;align-items:center;min-height:60px;padding:8px 10px;gap:6px}
+.y-slots button+button{border-top:1px solid var(--line)}
+.y-slots button>span:first-child{font-size:15px;font-weight:600}
+.y-slots small{font-weight:400}
+.y-panel textarea{font-family:inherit;font-size:15px;font-weight:400;line-height:1.45;resize:vertical;min-height:72px;border-radius:6px;border:1px solid #bfcbce;padding:9px}
+.y-table{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:9px}
+.y-table table{width:100%;min-width:790px;table-layout:fixed;border-spacing:0;text-align:left}
+.y-table :is(td,th){padding:0;border-bottom:1px solid #e3e8e9;height:1px;overflow-wrap:anywhere}
+.y-table thead th{position:sticky;top:0;z-index:2;background:#f0f5f5;padding:12px 8px;color:#364b50}
+.y-table th:first-child{width:96px;position:sticky;left:0}
+.y-table tbody th{background:white;z-index:1}
+.y-table tr{scroll-margin-top:45px}
+.y-table tr[aria-selected=true] th{background:#d5eae6;box-shadow:inset 3px 0 var(--accent)}
+.y-table button{min-height:44px;height:100%;overflow-wrap:anywhere}
+.y-table button:focus-visible{outline-offset:-2px}
+.y-table .y-note{white-space:pre-wrap;line-height:1.4}
+.y-materials>div{display:grid;grid-template-columns:minmax(155px,25%) 1fr;padding:13px;gap:14px;line-height:1.5;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+.y-location{display:grid;grid-template-columns:98px 1fr;gap:6px;color:#40555e}
+@media(min-width:901px) and (max-height:850px){
+  .y-panel{gap:7px}
+  .y-slots button{min-height:48px;padding-block:5px}
+  .y-panel textarea{min-height:58px;padding:6px}
+}
+@media(max-width:1200px){
+  .cw .cw-side .segmented button,.cw .cw-tools .segmented button{padding-inline:7px}
+}
+@media(max-width:640px){
+  .y-library{padding:12px}
+  .y-library .cw-between button,.cw .y-states button{padding-inline:5px}
+  .y-form .cw-fields,.y-result{flex-wrap:wrap}
+  .y-form .cw-fields label{flex-basis:160px}
+  .y-materials>div{grid-template-columns:1fr}
+  .y-result>.cw-between{margin-left:auto}
+}

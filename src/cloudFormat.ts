@@ -1,10 +1,11 @@
 import { readScarf } from './scarf.ts';
 import { readMotif } from './motif.ts';
 import { readColorways } from './colorways.ts';
+import { readYarn } from './yarn.ts';
 import { readLibrary } from './motifRecovery.ts';
 import { packProject, readProject } from './projectFormat.ts';
 
-export const kinds = ['recovery', 'motif', 'recolor', 'composer', 'colorways'] as const;
+export const kinds = ['recovery', 'motif', 'recolor', 'composer', 'colorways', 'yarn'] as const;
 export type Kind = typeof kinds[number];
 export type Key = { kind: Kind; id: string };
 export type Base = { revision: number; hash: string };
@@ -21,6 +22,7 @@ export function normalize({kind,id}: Key, raw: unknown) {
   }
   const item = kind === 'recolor' ? readProject(raw)
     : kind === 'colorways' ? readColorways(raw)
+    : kind === 'yarn' ? readYarn(raw)
     : kind === 'motif' ? readMotif(raw) : readScarf(structuredClone(raw));
   if (!item || item.id !== id) throw new Error('Invalid ' + kind + ' record.');
   return 'charts' in item ? packProject(item) : item;
@@ -44,9 +46,14 @@ export function titleOf(item: RecordData) {
   return 'motif' in item ? item.motif.name : item.name;
 }
 
+export function sourceKind(source: Exclude<RecordData,{motif:unknown}>):Kind {
+  return 'charts' in source ? 'recolor' : 'designs' in source ? 'composer' : 'ways' in source ? 'colorways' :
+    source.format==='colorwork-yarn' ? 'yarn' : 'motif';
+}
+
 export function localCopy(item: RecordData) {
   const source = 'motif' in item ? item.motif : item;
-  const kind: Kind = 'charts' in source ? 'recolor' : 'designs' in source ? 'composer' : 'ways' in source ? 'colorways' : 'motif';
+  const kind = sourceKind(source);
   const value = {...source, id: crypto.randomUUID(), name: source.name + ' (local copy)'};
   return {kind, id: value.id, value};
 }

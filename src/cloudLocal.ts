@@ -1,10 +1,10 @@
-import { changeRecord, COLORWAYS, COMPOSER, database, DB_NAME, MOTIFS, projectKind, records, rememberProject, saved, transact } from './storage.ts';
+import { changeRecord, COLORWAYS, COMPOSER, database, DB_NAME, MOTIFS, projectKind, records, rememberProject, saved, transact, yarnDatabase } from './storage.ts';
 import { canonical, keyOf, localCopy, normalize, readTrash, type Base, type Entry, type Key, type RecordData, type Trash } from './cloudFormat.ts';
 import { packProject, readProject } from './projectFormat.ts';
 
-const stores = [MOTIFS,DB_NAME,COMPOSER,COLORWAYS];
-export const db = (key: Key) => key.kind === 'recolor' ? DB_NAME : key.kind === 'composer' ? COMPOSER :
-  key.kind === 'colorways' ? COLORWAYS : MOTIFS;
+const stores = (owner:string) => [MOTIFS,DB_NAME,COMPOSER,COLORWAYS,yarnDatabase(owner)];
+export const db = (key: Key,owner:string) => key.kind === 'recolor' ? DB_NAME : key.kind === 'composer' ? COMPOSER :
+  key.kind === 'colorways' ? COLORWAYS : key.kind === 'yarn' ? yarnDatabase(owner) : MOTIFS;
 const current = 'colorwork-studio-current-id';
 const copies = ['colorwork-studio-current-v2','colorwork-studio-current'];
 const baseKey = (owner: string, key: Key) => ['cloud',owner,key.id];
@@ -17,7 +17,7 @@ function identify(name: string, id: string): Key {
 
 export async function indexLocal(owner: string) {
   const keys = new Map<string,Key>();
-  await Promise.all(stores.map(async name => {
+  await Promise.all(stores(owner).map(async name => {
     const all = await transact('readonly',s => s.getAllKeys(),name);
     for (const k of all) {
       const id = typeof k === 'string' ? k : Array.isArray(k) && k[0] === 'removed' ? k[1]
@@ -31,7 +31,7 @@ export async function indexLocal(owner: string) {
 }
 
 export async function readLocal(owner: string, key: Key): Promise<Local> {
-  const name = db(key);
+  const name = db(key,owner);
   const [raw,removed,base] = await Promise.all([
     transact('readonly',s => s.get(key.id),name),
     transact('readonly',s => s.get(['removed',key.id]),name),
@@ -85,7 +85,7 @@ export async function prepareRecolor(owner: string) {
 export async function checkpoint(owner: string, local: Local, next: Base,
   replacement?: RecordData | null, preserve = false, trash?: Trash) {
   const copy = preserve && local.value ? localCopy(local.value) : undefined;
-  await changeRecord(db(local),local.id,(store,raw) => {
+  await changeRecord(db(local,owner),local.id,(store,raw) => {
     const prior = store.get(baseKey(owner,local));
     const removed = store.get(['removed',local.id]);
     removed.onsuccess = () => {
@@ -123,9 +123,9 @@ export async function checkpoint(owner: string, local: Local, next: Base,
   return copy;
 }
 
-export async function inventory() {
+export async function inventory(owner:string) {
   const entries: Entry[] = [];
-  await Promise.all(stores.map(async name => {
+  await Promise.all(stores(owner).map(async name => {
     const [all, removed] = await Promise.all([
       transact('readonly',s => s.getAll(records()),name),
       name === MOTIFS ? [] : transact('readonly',s => s.getAll(IDBKeyRange.bound(['removed'],['removed',[]])),name),
@@ -152,7 +152,7 @@ function locked<T>(owner: string, task: () => Promise<T>) {
 export async function recoverProject(owner: string, entry: Entry) {
   const {id,trash} = entry;
   if (!trash) throw new Error('Missing deleted project.');
-  await locked(owner,() => changeRecord(db(entry),id,(store,raw) => {
+  await locked(owner,() => changeRecord(db(entry,owner),id,(store,raw) => {
     if (raw !== undefined) throw new Error('This project already exists.');
     const marker = store.get(['removed',id]);
     marker.onsuccess = () => {
@@ -164,7 +164,7 @@ export async function recoverProject(owner: string, entry: Entry) {
       store.delete(['removed',id]);
     };
   }));
-  rememberProject(db(entry),id,trash.project);
+  rememberProject(db(entry,owner),id,trash.project);
   saved({kind:entry.kind,id});
 }
 
@@ -175,11 +175,11 @@ export async function mergeBackup(owner: string, before: Entry[], additions: Ent
   try {
     await locked(owner,async () => {
       const baseline = new Map(before.map(entry => [keyOf(entry),entry]));
-      const now = await inventory();
+      const now = await inventory(owner);
       if (now.length !== before.length || now.some(entry => canonical(baseline.get(keyOf(entry))) !== canonical(entry)))
         throw new Error('Data changed during review.');
-      for (const name of stores) {
-        const group = additions.filter(entry => db(entry) === name);
+      for (const name of stores(owner)) {
+        const group = additions.filter(entry => db(entry,owner) === name);
         if (!group.length) continue;
         const connection = await database(name);
         await new Promise<void>((resolve,reject) => {

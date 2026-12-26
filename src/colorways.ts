@@ -1,8 +1,10 @@
 import { CLEAR, CODES, defaultGauge, validGauge, validSize, type Grid, type Gauge } from './motif.ts';
 import type { Chart, PaletteEntry } from './model.ts';
 import type { FabricDirection } from './fabric.ts';
+import { isHex, reorder, validRecord, type YarnRecord } from './yarn.ts';
+export { isHex };
 
-export type Band = { mc:string; cc:string; length?:number };
+export type Band = { mc:string; cc:string; length?:number; yarn?:YarnRecord };
 export type Way = { name:string; width:number; interval:number; bands:Band[] };
 export type Colorways = {
   format:'colorwork-colorways'; version:1; id:string; updatedAt:number; name:string;
@@ -11,7 +13,6 @@ export type Colorways = {
   ways:Way[]; active:number;
 };
 export const limit = 1024;
-export const isHex = (value:unknown):value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 const integer = (n:number, min=1, max=limit) => Number.isInteger(n) && n >= min && n <= max;
 export const height = (w:Way) => w.bands.reduce((h,b) => h + (b.length ?? w.interval),0);
 
@@ -27,7 +28,8 @@ export function readColorways(raw:unknown) {
     !Array.isArray(p.ways) || !integer(p.active,0,p.ways.length-1) ||
     !p.ways.every(w => typeof w?.name === 'string' && integer(w.width) && integer(w.interval) &&
       Array.isArray(w.bands) && integer(w.bands.length) &&
-      w.bands.every(b => isHex(b?.mc) && isHex(b.cc) && (b.length === undefined || integer(b.length))) &&
+      w.bands.every(b => isHex(b?.mc) && isHex(b.cc) && (b.length === undefined || integer(b.length)) &&
+        (b.yarn===undefined || validRecord(b.yarn))) &&
       height(w) <= limit)) throw new Error('Invalid Colorways project.');
   return p;
 }
@@ -70,7 +72,7 @@ export function editRange(w:Way, first:number, last:number, patch:Partial<Band>)
 export function deleteBands(w:Way, first:number, last:number):Way {
   const count = w.bands.length;
   if (!integer(first,0,count-1) || !integer(last,first,count-1) || last-first+1===count) return w;
-  return {...w,bands:[...w.bands.slice(0,first),...w.bands.slice(last+1)]};
+  return reorder(w,[...w.bands.slice(0,first),...w.bands.slice(last+1)]);
 }
 
 // Destination is the first index of the block in the finished order.
@@ -81,7 +83,7 @@ export function moveBands(w:Way, first:number, last:number, destination:number):
   const bands = w.bands.slice();
   const block = bands.splice(first,size);
   bands.splice(destination,0,...block);
-  return {...w,bands};
+  return reorder(w,bands);
 }
 
 // The vertical position in the finished piece determines the repeat, even

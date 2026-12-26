@@ -23,10 +23,10 @@ export default function Studio({owner,verified}: {owner:string;verified:boolean}
   const [limited] = useState(!verified);
   useEffect(()=>knit.shelf.connect(verified),[knit,verified]);
   if (limited) return <KnitContext.Provider value={knit}><KnitWorkspace limited /></KnitContext.Provider>;
-  return <CloudGate owner={owner} knit={knit}><Editors /></CloudGate>;
+  return <CloudGate owner={owner} knit={knit}><Editors owner={owner} /></CloudGate>;
 }
 
-function Editors() {
+function Editors({owner}:{owner:string}) {
   const [page, setPage] = useState(workspace);
   const [visited, setVisited] = useState({ recolor: page === 'recolor', motifs: page === 'motifs', composer: page === 'composer', colorways:page === 'colorways' });
   const library = useMotifs(visited.motifs || visited.composer);
@@ -44,6 +44,6 @@ function Editors() {
     {visited.recolor && <div hidden={page !== 'recolor'}><App /></div>}
     {visited.motifs && <div hidden={page !== 'motifs'}><MotifEditor active={page === 'motifs'} library={library} /></div>}
     {visited.composer && <div hidden={page !== 'composer'}><Composer active={page === 'composer'} library={library} /></div>}
-    {visited.colorways && <div hidden={page !== 'colorways'}><ColorwaysWorkspace motifs={library.items} /></div>}
+    {visited.colorways && <div hidden={page !== 'colorways'}><ColorwaysWorkspace owner={owner} motifs={library.items} /></div>}
   </>;
 }

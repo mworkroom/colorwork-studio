@@ -6,7 +6,7 @@ import type { Report } from './cloudSync';
 import { downloadBlob } from './storage';
 import './backup.css';
 
-const labels = {motif:'Motifs',recolor:'Recolor',composer:'Composer',colorways:'Colorways',recovery:'Motif recovery',deleted:'Deleted projects'};
+const labels = {motif:'Motifs',recolor:'Recolor',composer:'Composer',colorways:'Colorways',yarn:'Yarn Library',recovery:'Motif recovery',deleted:'Deleted projects'};
 const downloadKey = (owner:string) => 'colorwork-studio:last-zip:' + owner;
 const date = (time:number) => time ? new Date(time).toLocaleString() : '—';
 const items = (n:number) => n + (n === 1 ? ' item' : ' items');
@@ -54,17 +54,17 @@ export function BackupDialog({owner,report,local,close}:Props) {
     const el = dialog.current!;
     el.showModal();
     let live = true;
-    inventory().then(rows => { if (live) setEntries(rows); })
+    inventory(owner).then(rows => { if (live) setEntries(rows); })
       .catch(() => { if (live) setError('Could not read all saved work. Check browser storage.'); })
       .finally(() => { if (live) setBusy(''); });
     return () => { live = false; el.close(); };
-  },[]);
+  },[owner]);
 
   async function download() {
     setError('');
     setBusy('Preparing ZIP…');
     try {
-      const current = await inventory();
+      const current = await inventory(owner);
       setEntries(current);
       if (!current.length) throw new Error();
       const zip = await backupArchive(current);
@@ -79,7 +79,7 @@ export function BackupDialog({owner,report,local,close}:Props) {
     setBusy('Checking every file…');
     setError('');
     try {
-      const [rows,current] = await Promise.all([readBackup(file),inventory()]);
+      const [rows,current] = await Promise.all([readBackup(file),inventory(owner)]);
       setEntries(current);
       setSkip(new Set());
       setReview({name:file.name,rows});
@@ -136,7 +136,7 @@ export function BackupDialog({owner,report,local,close}:Props) {
         </section>}
         <p>Existing work stays in place. Reopening the editors clears undo history and temporary source images.</p>
       </> : <>
-        <p>Save a ZIP of this browser’s projects, motifs and recovery copies. Attached motif PNGs are included.</p>
+        <p>Save a ZIP of this browser’s projects, yarns, motifs and recovery copies. Attached motif PNGs are included.</p>
         <Summary entries={entries} />
         <div className="backup-stamps">
           <span>Last cloud check</span><span>{local ? 'Local only' : date(report.lastCheck ?? 0)}</span>
