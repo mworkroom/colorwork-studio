@@ -11,7 +11,8 @@ export default defineConfig(({ command, isPreview }) => ({
     generateBundle(_,bundle) {
       // Only the entry, lazy Studio and their static dependencies are needed.
       // PDF and OCR are separate, on-demand imports.
-      const shell = new Set(['index.html','favicon.svg']);
+      const shell = new Set(['index.html','favicon.svg',
+        'apple-touch-icon-152x152.png','apple-touch-icon-167x167.png','apple-touch-icon.png']);
       function include(file:string) {
         const chunk = bundle[file];
         if (shell.has(file) || chunk?.type !== 'chunk') return;

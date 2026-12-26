@@ -1,0 +1,28 @@
+.motif-workarea{display:flex;flex:1;min-height:0;gap:14px}
+.motif-workarea .motif-viewport{min-width:0}
+.motif-footer:has(.fabric-toggle) .motif-actions{order:1}
+.motif-actions .fabric-toggle{display:inline-flex;align-items:center;gap:7px}
+.motif-actions .fabric-toggle[aria-pressed=true]:not(.primary-button,.secondary-button){
+  background:#203e42;color:#fff;border-color:#203e42
+}
+.fabric{
+  flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;
+  border:1px solid var(--line);border-radius:8px;overflow:hidden
+}
+.fabric-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:9px 12px}
+.fabric-bar .segmented button{display:flex;align-items:center;gap:6px;padding:5px 10px}
+.fabric-window{
+  flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;
+  background:repeating-conic-gradient(#e2e6ea 0 25%,#fff 0 50%) 0 0 / 14px 14px
+}
+.fabric-window canvas{display:block;position:sticky;left:0;top:0}
+@media(max-width:1190px){
+  .fabric-bar{padding:7px}
+  .fabric-bar .segmented button{padding:5px 7px}
+  .fabric-bar strong{display:none}
+}
+@media(max-width:690px){
+  .motif-desk:has(.fabric){height:auto}
+  .motif-workarea:has(.fabric){flex-direction:column;flex:auto}
+  .motif-workarea:has(.fabric) .motif-viewport,.fabric{flex:none;height:max(360px,52dvh)}
+}

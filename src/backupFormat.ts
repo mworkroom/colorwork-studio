@@ -3,7 +3,8 @@ import { strToU8, unzipSync, zipSync } from 'fflate';
 import { canonical, digest, kinds, keyOf, normalize, readTrash, sameRecovery, titleOf, type Entry, type Kind, type RecordData } from './cloudFormat.ts';
 
 export const maxArchiveBytes = 512 * 1024 * 1024;
-const extension = (kind: Kind) => kind === 'recolor' ? 'colorwork' : kind === 'composer' ? 'scarf' : 'motif';
+const extension = (kind: Kind) => kind === 'recolor' ? 'colorwork' : kind === 'composer' ? 'scarf' :
+  kind === 'colorways' ? 'colorways' : 'motif';
 const invalid = () => new Error('Invalid or incomplete Colorwork backup.');
 const tooLarge = () => new Error('This backup exceeds the 512 MB unpacked limit.');
 
@@ -48,7 +49,7 @@ export async function readBackup(file: Blob): Promise<Entry[]> {
     bytes += originalSize;
     if (bytes > maxArchiveBytes) throw tooLarge();
     if (name !== 'manifest.json') {
-      const match = /^(?:motif|composer|recolor|recovery|deleted)\/([1-9]\d*)-[^/\\]*\.(?:motif|colorwork|scarf)\.json$/.exec(name);
+      const match = /^(?:motif|composer|recolor|recovery|colorways|deleted)\/([1-9]\d*)-[^/\\]*\.(?:motif|colorwork|scarf|colorways)\.json$/.exec(name);
       if (!match || paths.has(+match[1])) throw invalid();
       paths.set(+match[1],name);
     }
@@ -97,7 +98,7 @@ export type RestorePlan = {
 
 function copyOf(value: RecordData): Entry {
   const item = 'motif' in value ? value.motif : value;
-  const kind = 'charts' in item ? 'recolor' : 'designs' in item ? 'composer' : 'motif';
+  const kind = 'charts' in item ? 'recolor' : 'designs' in item ? 'composer' : 'ways' in item ? 'colorways' : 'motif';
   const id = crypto.randomUUID();
   return {kind,id,value:{...item,id,name:item.name + ' (backup copy)'}};
 }

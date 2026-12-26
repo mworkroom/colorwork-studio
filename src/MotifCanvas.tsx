@@ -35,12 +35,14 @@ export function MotifPixels({ grid, background }: { grid: Grid; background?: str
 
 type Props = {
   actions?: ReactNode;
+  preview?: (grid: Grid) => ReactNode;
+  onDraft?: (rows:string[] | null) => void;
   grid: Grid; tool: Tool; code: string; ratio: number; guides: boolean; background?: string;
   selection: Area | null; select: (a: Area | null) => void; change: (rows: string[]) => void;
 };
 type Drag = { id: number; start: Point; last: Point; rows: string[]; moving: Area | null; original: Area | null };
 
-export function MotifCanvas({ grid, tool, code, ratio, guides, selection, select, change, background, actions }: Props) {
+export function MotifCanvas({ grid, tool, code, ratio, guides, selection, select, change, background, actions, preview, onDraft }: Props) {
   const { width, height, rows } = grid;
   const panel = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -113,6 +115,7 @@ export function MotifCanvas({ grid, tool, code, ratio, guides, selection, select
     }
     d.last = p;
     setDraft(d.rows);
+    onDraft?.(d.rows);
   }
   function finish(e: PointerEvent<HTMLDivElement>, cancel = false) {
     const d = drag.current;
@@ -121,15 +124,17 @@ export function MotifCanvas({ grid, tool, code, ratio, guides, selection, select
     else select(d.original);
     drag.current = null;
     setDraft(null);
+    onDraft?.(null);
   }
 
-  return <>
+  const visible = draft ? { ...grid, rows: draft } : grid;
+  const editor = (
     <div className="motif-viewport" ref={panel}>
       <div className="motif-sheet" style={{ width: w + left * 2, height: h + top * 2 }}>
         <div className="motif-surface" aria-label="Motif pixels" style={{ left, top, width: w, height: h }}
           onPointerDown={start} onPointerMove={update} onPointerUp={e => finish(e)} onPointerCancel={e => finish(e, true)}
           onLostPointerCapture={e => finish(e, true)} onPointerLeave={() => setCursor(null)}>
-          <MotifPixels grid={draft ? { ...grid, rows: draft } : grid} background={background} />
+          <MotifPixels grid={visible} background={background} />
         </div>
         <svg className="motif-overlay" width="100%" height="100%" aria-hidden="true">
           {guides && <ChartGuides {...{ colNumbers, rowNumbers, unit, rowHeight, left, top, fontSize, lanes, shownRows, shownCols }}
@@ -142,6 +147,9 @@ export function MotifCanvas({ grid, tool, code, ratio, guides, selection, select
         </svg>
       </div>
     </div>
+  );
+  return <>
+    <div className="motif-workarea">{editor}{preview?.(visible)}</div>
     <div className="motif-footer">
       <span>{cursor ? `Stitch ${width - cursor.x} · Row ${height - cursor.y}` : `${width} × ${height} · ${(width * height).toLocaleString('en-US')} cells`}</span>
       {actions}

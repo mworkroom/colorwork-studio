@@ -8,6 +8,8 @@ import { CLEAR, CODES, clampArea, colorCounts, copyArea, flipPixels, place, resi
 import { CanvasSize } from './CanvasSize';
 import { useMotifFolder, useMotifs } from './motifStorage';
 import { MotifCanvas, tools, type Tool } from './MotifCanvas';
+import { FabricPreview } from './FabricPreview';
+import type { FabricDirection } from './fabric';
 import { Dialog, GaugeFields, MotifImport } from './MotifImport';
 
 const hints: Record<Tool, string> = {
@@ -108,6 +110,8 @@ export function Editor({ motif, save, active, status, failed, backup, showBackup
   const [preview, setPreview] = useState(readPreview);
   useEffect(() => { if (active) setPreview(readPreview()); }, [active]);
   const [knit, setKnit] = useState(false);
+  const [fabric, setFabric] = useState(false);
+  const [direction, setDirection] = useState<FabricDirection>('top-down');
   const [selection, select] = useState<Area | null>(null);
   const [clipboard, setClipboard] = useState<string[] | null>(null);
   const [past, setPast] = useState<HistoryEntry[]>([]);
@@ -214,7 +218,16 @@ export function Editor({ motif, save, active, status, failed, backup, showBackup
         </div>
       </div>
       <MotifCanvas key={`${motif.width}x${motif.height}`} grid={motif} code={activeCode} {...{ tool, selection, select, change, guides }}
+        preview={fabric ? grid => <FabricPreview grid={grid} gauge={gauge} direction={direction}
+          setDirection={setDirection} background={preview.enabled ? preview.color : undefined} /> : undefined}
         actions={!placement && <div className="motif-actions">
+          <button className="fabric-toggle" aria-pressed={fabric} onClick={() => setFabric(!fabric)}>
+            <svg width="19" height="18" viewBox="0 0 19 18" aria-hidden="true">
+              <path d="M2 2 L5 8 8 2 M11 2 L14 8 17 2 M2 10 L5 16 8 10 M11 10 L14 16 17 10"
+                fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Fabric preview
+          </button>
           <button onClick={() => setSizing(true)}>Canvas size…</button>
           <button disabled={!trim} onClick={() => {
             const result = trim && resizeCanvas(motif, trim);

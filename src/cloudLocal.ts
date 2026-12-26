@@ -1,16 +1,17 @@
-import { changeRecord, COMPOSER, database, DB_NAME, MOTIFS, records, rememberProject, saved, transact } from './storage.ts';
+import { changeRecord, COLORWAYS, COMPOSER, database, DB_NAME, MOTIFS, projectKind, records, rememberProject, saved, transact } from './storage.ts';
 import { canonical, keyOf, localCopy, normalize, readTrash, type Base, type Entry, type Key, type RecordData, type Trash } from './cloudFormat.ts';
 import { packProject, readProject } from './projectFormat.ts';
 
-const stores = [DB_NAME,MOTIFS,COMPOSER];
-export const db = (key: Key) => key.kind === 'recolor' ? DB_NAME : key.kind === 'composer' ? COMPOSER : MOTIFS;
+const stores = [MOTIFS,DB_NAME,COMPOSER,COLORWAYS];
+export const db = (key: Key) => key.kind === 'recolor' ? DB_NAME : key.kind === 'composer' ? COMPOSER :
+  key.kind === 'colorways' ? COLORWAYS : MOTIFS;
 const current = 'colorwork-studio-current-id';
 const copies = ['colorwork-studio-current-v2','colorwork-studio-current'];
 const baseKey = (owner: string, key: Key) => ['cloud',owner,key.id];
 export type Local = Key & {raw: unknown; value?: RecordData | null; base?: Base; trash?: Trash};
 
 function identify(name: string, id: string): Key {
-  return {id,kind:name === DB_NAME ? 'recolor' : name === COMPOSER ? 'composer' :
+  return {id,kind:name !== MOTIFS ? projectKind(name) :
     id.includes(':') ? 'recovery' : 'motif'};
 }
 
@@ -177,7 +178,7 @@ export async function mergeBackup(owner: string, before: Entry[], additions: Ent
       const now = await inventory();
       if (now.length !== before.length || now.some(entry => canonical(baseline.get(keyOf(entry))) !== canonical(entry)))
         throw new Error('Data changed during review.');
-      for (const name of [MOTIFS,DB_NAME,COMPOSER]) {
+      for (const name of stores) {
         const group = additions.filter(entry => db(entry) === name);
         if (!group.length) continue;
         const connection = await database(name);

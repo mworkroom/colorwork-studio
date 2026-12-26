@@ -6,7 +6,7 @@ import type { Report } from './cloudSync';
 import { downloadBlob } from './storage';
 import './backup.css';
 
-const labels = {motif:'Motifs',recolor:'Recolor',composer:'Composer',recovery:'Motif recovery',deleted:'Deleted projects'};
+const labels = {motif:'Motifs',recolor:'Recolor',composer:'Composer',colorways:'Colorways',recovery:'Motif recovery',deleted:'Deleted projects'};
 const downloadKey = (owner:string) => 'colorwork-studio:last-zip:' + owner;
 const date = (time:number) => time ? new Date(time).toLocaleString() : '—';
 const items = (n:number) => n + (n === 1 ? ' item' : ' items');

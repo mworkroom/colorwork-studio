@@ -1,9 +1,10 @@
 import { readScarf } from './scarf.ts';
 import { readMotif } from './motif.ts';
+import { readColorways } from './colorways.ts';
 import { readLibrary } from './motifRecovery.ts';
 import { packProject, readProject } from './projectFormat.ts';
 
-export const kinds = ['recovery', 'motif', 'recolor', 'composer'] as const;
+export const kinds = ['recovery', 'motif', 'recolor', 'composer', 'colorways'] as const;
 export type Kind = typeof kinds[number];
 export type Key = { kind: Kind; id: string };
 export type Base = { revision: number; hash: string };
@@ -19,19 +20,20 @@ export function normalize({kind,id}: Key, raw: unknown) {
     return item;
   }
   const item = kind === 'recolor' ? readProject(raw)
+    : kind === 'colorways' ? readColorways(raw)
     : kind === 'motif' ? readMotif(raw) : readScarf(structuredClone(raw));
   if (!item || item.id !== id) throw new Error('Invalid ' + kind + ' record.');
   return 'charts' in item ? packProject(item) : item;
 }
 export type RecordData = ReturnType<typeof normalize>;
-type Project = Extract<RecordData, {charts: unknown} | {designs: unknown}>;
+type Project = Extract<RecordData, {charts: unknown} | {designs: unknown} | {ways: unknown}>;
 export type Trash = { savedAt: number; project: Project };
 export function readTrash(key: Key, raw: unknown): Trash {
   const item = raw as Trash;
-  if ((key.kind !== 'recolor' && key.kind !== 'composer') || !Number.isSafeInteger(item?.savedAt))
+  if ((key.kind !== 'recolor' && key.kind !== 'composer' && key.kind !== 'colorways') || !Number.isSafeInteger(item?.savedAt))
     throw new Error('Invalid deleted project.');
   const project = normalize(key,item.project);
-  if (!('charts' in project || 'designs' in project)) throw new Error('Expected a project.');
+  if (!('charts' in project || 'designs' in project || 'ways' in project)) throw new Error('Expected a project.');
   return {savedAt:item.savedAt,project};
 }
 export function sameRecovery(a: RecordData | null | undefined, b: RecordData | null) {
@@ -44,7 +46,7 @@ export function titleOf(item: RecordData) {
 
 export function localCopy(item: RecordData) {
   const source = 'motif' in item ? item.motif : item;
-  const kind: Kind = 'charts' in source ? 'recolor' : 'designs' in source ? 'composer' : 'motif';
+  const kind: Kind = 'charts' in source ? 'recolor' : 'designs' in source ? 'composer' : 'ways' in source ? 'colorways' : 'motif';
   const value = {...source, id: crypto.randomUUID(), name: source.name + ' (local copy)'};
   return {kind, id: value.id, value};
 }

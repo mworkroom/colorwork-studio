@@ -5,6 +5,8 @@ import type { Key } from './cloudFormat.ts';
 export const DB_NAME = 'colorwork-studio';
 export const MOTIFS = 'colorwork-studio:motifs:v1';
 export const COMPOSER = 'colorwork-studio:scarves:v1';
+export const COLORWAYS = 'colorwork-studio:colorways:v1';
+export const projectKind = (db:string) => db === DB_NAME ? 'recolor' : db === COLORWAYS ? 'colorways' : 'composer';
 export const records = () => IDBKeyRange.upperBound([], true);
 export function saved(...keys: Key[]) {
   window.dispatchEvent(new CustomEvent('colorwork-saved', {detail:keys}));
@@ -103,11 +105,11 @@ export async function storeProject(db: string, id: string, value?: unknown) {
     }
   }).catch(error => {
     if (value && !(error instanceof StaleProject))
-      writeFailed({kind:db === DB_NAME ? 'recolor' : 'composer',id});
+      writeFailed({kind:projectKind(db),id});
     throw error;
   });
   rememberProject(db,id,value);
-  saved({kind:db === DB_NAME ? 'recolor' : 'composer',id});
+  saved({kind:projectKind(db),id});
 }
 
 export async function saveProject(project: Project): Promise<void> {
