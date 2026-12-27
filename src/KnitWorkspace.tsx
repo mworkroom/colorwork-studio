@@ -110,7 +110,7 @@ function Library({api,limited}:{api:KnitApi;limited:boolean}) {
                 {new Date(meta.sentAt).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}
               </time></span>
               <strong>{meta.name}</strong>
-              <span>{knitCount(meta.width,meta.double)} × {meta.height} rows</span>
+              <span>{meta.yoke?'Yoke · '+meta.yoke.repeats+' repeats':knitCount(meta.width,meta.double)} × {meta.height} rows</span>
               <span>{directions[meta.direction]}{meta.double ? ' · Double knitting' : ''}</span>
               <span className="knit-availability" data-ready={available(item) && shell}>
                 {conflicts.has(item.id) ? 'Review saved rows' : cached.get(item.id)?.pending ? 'Saved locally · Sync pending' :

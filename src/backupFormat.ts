@@ -3,7 +3,8 @@ import { strToU8, unzipSync, zipSync } from 'fflate';
 import { canonical, digest, kinds, keyOf, normalize, readTrash, sameRecovery, sourceKind, titleOf, type Entry, type Kind, type RecordData } from './cloudFormat.ts';
 
 export const maxArchiveBytes = 512 * 1024 * 1024;
-const extension = (kind: Kind) => kind === 'recolor' ? 'colorwork' : kind === 'composer' ? 'scarf' :
+const extension = (kind: Kind,format:unknown) => kind==='colorways'&&format==='colorwork-yoke'?'yoke':
+  kind === 'recolor' ? 'colorwork' : kind === 'composer' ? 'scarf' :
   kind === 'colorways' || kind === 'yarn' ? kind : 'motif';
 const invalid = () => new Error('Invalid or incomplete Colorwork backup.');
 const tooLarge = () => new Error('This backup exceeds the 512 MB unpacked limit.');
@@ -23,7 +24,7 @@ export async function backupArchive(entries: Entry[]) {
     const value = contents(entry);
     const item = 'motif' in value ? value.motif : value;
     const name = Array.from(item.name.replace(/[^\p{L}\p{N} _-]/gu,'_')).slice(0,65).join('');
-    const file = (trash ? 'deleted' : kind) + '/' + (manifest.length+1) + '-' + name + '.' + extension(kind) + '.json';
+    const file = (trash ? 'deleted' : kind) + '/' + (manifest.length+1) + '-' + name + '.' + extension(kind,'format' in item?item.format:null) + '.json';
     const json = JSON.stringify(item);
     files[file] = strToU8(json);
     bytes += files[file].length;
@@ -49,7 +50,7 @@ export async function readBackup(file: Blob): Promise<Entry[]> {
     bytes += originalSize;
     if (bytes > maxArchiveBytes) throw tooLarge();
     if (name !== 'manifest.json') {
-      const match = /^(?:motif|composer|recolor|recovery|colorways|yarn|deleted)\/([1-9]\d*)-[^/\\]*\.(?:motif|colorwork|scarf|colorways|yarn)\.json$/.exec(name);
+      const match = /^(?:motif|composer|recolor|recovery|colorways|yarn|deleted)\/([1-9]\d*)-[^/\\]*\.(?:motif|colorwork|scarf|colorways|yoke|yarn)\.json$/.exec(name);
       if (!match || paths.has(+match[1])) throw invalid();
       paths.set(+match[1],name);
     }
@@ -70,7 +71,7 @@ export async function readBackup(file: Blob): Promise<Entry[]> {
     const {kind,id,file,savedAt,deleted,hash} = meta;
     const key = {kind,id};
     if (!path || !kinds.includes(kind) || typeof id !== 'string' || seen.has(keyOf(key)) ||
-        !path.startsWith((deleted ? 'deleted' : kind) + '/') || !path.endsWith('.' + extension(kind) + '.json')) throw invalid();
+        !path.startsWith((deleted ? 'deleted' : kind) + '/')) throw invalid();
     seen.add(keyOf(key));
     const json = read(path);
     if (file !== undefined || hash !== undefined || deleted !== undefined) {
@@ -78,6 +79,7 @@ export async function readBackup(file: Blob): Promise<Entry[]> {
           hash !== await digest(canonical({kind,id,file,savedAt,deleted}) + json)) throw invalid();
     }
     const raw = JSON.parse(json);
+    if(!path.endsWith('.'+extension(kind,raw?.format)+'.json'))throw invalid();
     if ((kind === 'motif' || kind === 'recovery') && raw?.format !== 'colorwork-motif') throw invalid();
     if (deleted) {
       result.push({...key,value:null,trash:readTrash(key,{savedAt,project:raw})});

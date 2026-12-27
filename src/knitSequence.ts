@@ -19,7 +19,7 @@ export function yarnInk(hex:string) {
 export type Run = {
   color:string;
   count:number;
-  symbol?:SymbolKind;
+  symbol?:SymbolKind|'M';
   boundary?:boolean;
   marker?:boolean;
 };
@@ -71,7 +71,7 @@ export function sequence(chart:KnitChart,offset:number,markEveryTen=false) {
     const symbol = chart.symbols[y*meta.width+x];
     const last = runs.at(-1);
     const boundary=edges.has(fromRight ? x+1 : x);
-    if (symbol) runs.push({color,symbol,count:1});
+    if (symbol) runs.push({color,symbol:meta.yoke&&symbol==='M1'?'M':symbol,count:1});
     else if (boundary) runs.push({color,count:1,boundary:true});
     else if (last && !last.symbol && last.color === color) last.count++;
     else runs.push({color,count:1});

@@ -4,6 +4,7 @@ import { KnitContext } from './SendToKnit';
 import App from './App';
 import MotifEditor from './MotifEditor';
 import { ProjectsWorkspace } from './ProjectsWorkspace';
+import type { YokeSource } from './yoke';
 import { YarnWorkspace } from './YarnWorkspace';
 import { readYarn } from './yarn';
 import { yarnDatabase } from './storage';
@@ -16,6 +17,7 @@ function workspace() {
   if (location.hash === '#knit') return 'knit';
   if (location.hash === '#yarn') return 'yarn';
   if (location.hash === '#projects') return 'projects';
+  if (location.hash === '#projects/yoke') return 'yoke';
   if (location.hash === '#projects/colorways' || location.hash === '#colorways') return 'colorways';
   if (location.hash === '#projects/design') return 'composer';
   return location.hash === '#motifs' ? 'motifs' : location.hash === '#composer' ? 'composer' : 'recolor';
@@ -33,13 +35,15 @@ export default function Studio({owner,verified}: {owner:string;verified:boolean}
 
 function Editors({owner}:{owner:string}) {
   const [page, setPage] = useState(workspace);
-  const [visited, setVisited] = useState({ recolor: page === 'recolor', motifs: page === 'motifs', projects: page === 'projects', composer: page === 'composer', colorways:page === 'colorways' });
-  const projects = visited.projects || visited.composer || visited.colorways;
+  const [handoff,setHandoff]=useState<YokeSource>();
+  const [visited, setVisited] = useState({ recolor: page === 'recolor', motifs: page === 'motifs', projects: page === 'projects', composer: page === 'composer', colorways:page === 'colorways', yoke:page==='yoke' });
+  const projects = visited.projects || visited.composer || visited.colorways || visited.yoke;
   const library = useMotifs(visited.motifs || projects);
   const yarns = useDocuments(yarnDatabase(owner),'colorwork-current-yarn:'+owner,readYarn);
   useEffect(() => {
     function navigate() {
       const next = workspace();
+      if(next!=='projects')setHandoff(undefined);
       setPage(next);
       setVisited(prev => ({ ...prev, [next]: true }));
     }
@@ -48,9 +52,12 @@ function Editors({owner}:{owner:string}) {
   }, []);
   return <>
     {page === 'knit' && <KnitWorkspace />}
-    {visited.recolor && <div hidden={page !== 'recolor'}><App /></div>}
+    {visited.recolor && <div hidden={page !== 'recolor'}><App onYoke={(chart,palette)=>{
+      setHandoff({chart,palette});location.hash='projects';
+    }}/></div>}
     {visited.motifs && <div hidden={page !== 'motifs'}><MotifEditor active={page === 'motifs'} library={library} /></div>}
     {page==='yarn' && <YarnWorkspace library={yarns}/>}
-    {projects && <ProjectsWorkspace page={page} visited={visited} library={library} yarns={yarns}/>}
+    {projects && <ProjectsWorkspace page={page} visited={visited} library={library} yarns={yarns}
+      handoff={page==='projects'?handoff:undefined} clearHandoff={()=>setHandoff(undefined)}/>}
   </>;
 }

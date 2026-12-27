@@ -124,7 +124,7 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
         <span aria-hidden="true">‹</span> All charts
       </button>
       <div className="knit-title"><h1 title={meta.name}>{meta.name}</h1>
-        <span>{directions[meta.direction]} · {knitCount(meta.width,meta.double)}</span>
+        <span>{directions[meta.direction]} · {meta.yoke?'Yoke · '+meta.yoke.direction:knitCount(meta.width,meta.double)}</span>
       </div>
       <span className="knit-connection" role="status" data-warn={!sync.online || sync.failed || !sync.shell}>
         {status === 'saving' ? 'Saving…' : status === 'failed' ? 'Not saved' : blocked ? 'Check row' :
@@ -182,7 +182,7 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
             Next <span aria-hidden="true">›</span>
           </button>
         </div>
-        {guide && <KnitSequenceGuide guide={guide} offset={offset} repeats={view.repeats}
+        {guide && <KnitSequenceGuide guide={guide} offset={offset} repeats={meta.yoke?.repeats??view.repeats} fixed={!!meta.yoke}
           setRepeats={repeats => change({repeats})}/>}
         {chart.triangle && !view.collapsed && <Shaping chart={chart} offset={offset} face={face}/>}
       </div>

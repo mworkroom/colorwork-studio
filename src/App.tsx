@@ -111,7 +111,7 @@ function ChartCanvas({ chart, rowNumbers, colNumbers, palette, selected, sourceV
   </svg>;
 }
 
-export default function App() {
+export default function App({onYoke}:{onYoke:(chart:Chart,palette:PaletteEntry[])=>void}) {
   const [project, setProject] = useState<Project>(newProject);
   const [loaded, setLoaded] = useState(false);
   const [selectedChartId, setSelectedChartId] = useState<string | null>(null);
@@ -668,6 +668,7 @@ export default function App() {
       <div className="header-actions">
         <button className="header-link" onClick={showProjects}>Projects</button>
         <button className="header-link" onClick={exportBackup} disabled={!project.charts.length}><Icon name="save" size={17} /> Download JSON</button>
+        {chart&&<button className="header-link" onClick={()=>onYoke(chart,project.palette)}>New Yoke</button>}
         <SendToKnit make={chart && (() => fromRecolor(project.id,chart,project.palette))} />
         <button className="primary-button" onClick={() => uploadRef.current?.click()}><Icon name="upload" size={19} /> Upload image</button>
       </div>

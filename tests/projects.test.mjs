@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {newProject} from '../src/scarf.ts';
 import {newColorways} from '../src/colorways.ts';
+import {blankYoke,newYoke} from '../src/yoke.ts';
 import {projectList,projectType,readProjectFile,types} from '../src/projects.ts';
 
 const colorways=()=>newColorways('Study',['01','10'],{mc:'#010203',cc:'#213243'});
@@ -9,10 +10,11 @@ const colorways=()=>newColorways('Study',['01','10'],{mc:'#010203',cc:'#213243'}
 test('one project list orders existing document families by update time without changing their storage order',()=>{
   const designs=['free','scarf','triangle'].map((key,i)=>({...newProject(key),updatedAt:10+i}));
   const study={...colorways(),updatedAt:15,id:designs[0].id};
-  const items=projectList(designs,[study]);
-  assert.deepEqual(items.map(x=>x.type),['colorways','triangle','scarf','free']);
+  const yoke={...newYoke('Sample',blankYoke(8,8),36),updatedAt:14};
+  const items=projectList(designs,[study,yoke]);
+  assert.deepEqual(items.map(x=>x.type),['colorways','yoke','triangle','scarf','free']);
   assert.deepEqual(designs.map(projectType),['free','scarf','triangle']);
-  assert.equal(new Set(items.map(x=>x.key)).size,4);
+  assert.equal(new Set(items.map(x=>x.key)).size,5);
   assert.deepEqual(new Set(items.map(x=>x.type)),new Set(types));
   assert.equal(items[0].item,study);
 });

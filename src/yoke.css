@@ -1,0 +1,66 @@
+.project-kinds button:has(.project-icon.yoke){grid-column:1/-1;grid-template-columns:auto 1fr;column-gap:15px;align-items:center}
+.project-kinds .project-icon.yoke{grid-row:1/3;color:#17665f}
+.project-kinds .project-icon.yoke+strong{margin-top:0}
+.yk-tools{padding:9px 18px;background:white;border-block:1px solid var(--line)}
+.yk-tools strong{color:var(--accent)}
+.yk .yk-tools .cw-title{min-width:150px}
+.yk-layout{flex:1;min-height:0;display:grid;grid-template-columns:clamp(456px,34vw,680px) minmax(0,1fr) clamp(238px,19vw,340px);background:#f0f4f4}
+.yk-chart,.yk-details,.yk-fabric{display:flex;flex-direction:column;min-height:0;min-width:0;gap:12px;padding:16px}
+.yk-layout .cw-between,.yk-layout .segmented{flex-wrap:wrap}
+.yk-layout .segmented button{white-space:nowrap}
+.yk-chart,.yk-details{background:white}
+.yk-chart{border-right:1px solid var(--line)}
+.yk-fabric{padding-bottom:12px}
+.yk-fabric>.yk-note{text-align:center}
+.yk-scroll,.yk-grid{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain}
+.yk-circle{display:flex;align-items:flex-start;container-type:size}
+.yk-circle canvas{display:block;flex:none;margin:auto;filter:drop-shadow(0 3px 4px #13243228)}
+.yk-fabric .segmented button{padding-inline:10px}
+.yk-note{font-size:14px;line-height:1.45;color:var(--muted)}
+.yk-details{border-left:1px solid var(--line);overflow:auto}
+.yk-stats,.yk-checks{display:grid;gap:11px;border-radius:8px;padding:12px;background:#eff6f5}
+.yk-stats>*{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.yk-stats input{width:94px}
+.yk-checks{color:var(--accent)}
+.yk-checks:has(button),.yk-grid .issue{background:#fff0d9;color:#893d0b}
+.yk-checks button{background:none;border:none;padding:3px 0;color:inherit;text-align:left;text-decoration:underline;font-size:14px}
+.yk-paint,.yk-inks{display:flex;align-items:center;gap:6px}
+.yk-paint .yk-inks{flex:1;min-width:0;overflow:auto;padding:4px}
+.yk-inks button{flex:none;width:32px;height:32px;border:1px solid #10203036;border-radius:5px;font-size:14px;font-weight:600;padding:0}
+.yk-inks button[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px}
+.yk .yk-paint input[type=color]{width:40px;padding:2px 4px}
+.yk-paint>button{padding-inline:10px}
+.yk-grid{user-select:none;font-size:14px;text-align:center;font-variant-numeric:tabular-nums}
+.yk-grid table{border-collapse:separate;border-spacing:0;margin:auto}
+.yk-grid :is(th,td){padding:0 5px;min-width:34px;border-bottom:1px solid #e0e6e7}
+.yk-grid th{position:sticky;top:0;background:#eef3f3;z-index:1;height:33px}
+.yk-grid th:nth-child(n+4):not(:last-child){padding-inline:2px;min-width:var(--cell)}
+.yk-grid tr>:last-child{min-width:50px;font-weight:600}
+.yk-grid tr>:nth-child(3){font-weight:700}
+.yk-grid tr.skip{color:#738087}
+.yk-grid :is(.skip .yk-cell,.dim){opacity:.38}
+.yk .yk-grid input[type=checkbox]{min-height:0;width:17px;height:17px;accent-color:var(--accent);vertical-align:middle;cursor:pointer;margin:0}
+.yk-grid td.yk-cell{padding:0;min-width:var(--cell);border:none}
+.yk-cell button{display:block;border:0;width:100%;height:max(24px,calc(var(--cell)*.84));padding:0;box-shadow:inset 0 0 0 .5px #71829080;font-size:13px;line-height:1;font-weight:700;cursor:crosshair}
+.yk-cell button:hover:enabled{outline:2px solid #0c9fbc;outline-offset:-2px}
+.yk-cell button.empty{background:#e5eaeb;color:#849194}
+.yk-cell button.review{outline:3px solid #ff9b16;outline-offset:-3px}
+.yk-cell.start{border-left:2px solid #188780!important}
+.yk-cell.end{border-right:2px solid #188780!important}
+@media(max-width:1150px){
+  .yk-layout{grid-template-columns:minmax(380px,46%) minmax(0,1fr);grid-template-rows:minmax(490px,1fr) auto}
+  .yk{height:auto}
+  .yk-details{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;border-top:1px solid var(--line)}
+  .yk-chart,.yk-fabric{height:70dvh;min-height:490px;padding:12px}
+}
+@media(max-width:760px){
+  .yk-layout{display:flex;flex-direction:column}
+  .yk-details{display:flex;align-items:stretch}
+  .yk-tools,.yk-fabric,.yk-chart{padding:10px}
+  .yk-fabric{height:110vw;min-height:450px}
+  .yk-chart{height:75dvh}
+  .yk-grid :is(th,td){min-width:30px;padding-inline:2px}
+  .yk-grid tr>:last-child{min-width:39px}
+  .yk-chart .segmented button{flex:auto}
+  .yk .yk-tools .cw-title{flex-basis:50%}
+}

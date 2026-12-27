@@ -1,6 +1,6 @@
 import { readScarf } from './scarf.ts';
 import { readMotif } from './motif.ts';
-import { readColorways } from './colorways.ts';
+import { readStudy } from './projects.ts';
 import { readYarn } from './yarn.ts';
 import { readLibrary } from './motifRecovery.ts';
 import { packProject, readProject } from './projectFormat.ts';
@@ -21,21 +21,21 @@ export function normalize({kind,id}: Key, raw: unknown) {
     return item;
   }
   const item = kind === 'recolor' ? readProject(raw)
-    : kind === 'colorways' ? readColorways(raw)
+    : kind === 'colorways' ? readStudy(raw)
     : kind === 'yarn' ? readYarn(raw)
     : kind === 'motif' ? readMotif(raw) : readScarf(structuredClone(raw));
   if (!item || item.id !== id) throw new Error('Invalid ' + kind + ' record.');
   return 'charts' in item ? packProject(item) : item;
 }
 export type RecordData = ReturnType<typeof normalize>;
-type Project = Extract<RecordData, {charts: unknown} | {designs: unknown} | {ways: unknown}>;
+type Project = Extract<RecordData, {charts: unknown} | {designs: unknown} | {ways: unknown} | {format:'colorwork-yoke'}>;
 export type Trash = { savedAt: number; project: Project };
 export function readTrash(key: Key, raw: unknown): Trash {
   const item = raw as Trash;
   if ((key.kind !== 'recolor' && key.kind !== 'composer' && key.kind !== 'colorways') || !Number.isSafeInteger(item?.savedAt))
     throw new Error('Invalid deleted project.');
   const project = normalize(key,item.project);
-  if (!('charts' in project || 'designs' in project || 'ways' in project)) throw new Error('Expected a project.');
+  if (!('charts' in project || 'designs' in project || 'ways' in project || ('format' in project&&project.format==='colorwork-yoke'))) throw new Error('Expected a project.');
   return {savedAt:item.savedAt,project};
 }
 export function sameRecovery(a: RecordData | null | undefined, b: RecordData | null) {
@@ -47,7 +47,7 @@ export function titleOf(item: RecordData) {
 }
 
 export function sourceKind(source: Exclude<RecordData,{motif:unknown}>):Kind {
-  return 'charts' in source ? 'recolor' : 'designs' in source ? 'composer' : 'ways' in source ? 'colorways' :
+  return 'charts' in source ? 'recolor' : 'designs' in source ? 'composer' : 'ways' in source || source.format==='colorwork-yoke' ? 'colorways' :
     source.format==='colorwork-yarn' ? 'yarn' : 'motif';
 }
 

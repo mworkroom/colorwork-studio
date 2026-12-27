@@ -72,7 +72,7 @@ function SendDialog({chart,api,close}:{chart:KnitChart; api:KnitApi; close:()=>v
   return <Dialog title="Send to Knit" close={() => { if (!busy) close(); }}>
     <form className="knit-form" onSubmit={e => { e.preventDefault(); void send(); }}>
       <div className="knit-summary"><Thumbnail meta={meta}/><div>
-        <strong>{knitCount(meta.width,meta.double)} × {meta.height} rows</strong>
+        <strong>{meta.yoke?'Yoke · '+meta.yoke.repeats+' repeats':knitCount(meta.width,meta.double)} × {meta.height} rows</strong>
         {chart.triangle && <p>Triangle scarf · Turn after row {chart.triangle.turn} · {chart.triangle.sections.length} {chart.triangle.sections.length===1?'section':'sections'}</p>}
         <p>Edits here won’t change a copy in Knit until it’s sent again.</p>
       </div></div>
@@ -89,7 +89,7 @@ function SendDialog({chart,api,close}:{chart:KnitChart; api:KnitApi; close:()=>v
         </select>
       </label>}
       <label>Chart name<input disabled={busy} value={name} onChange={e => setName(e.target.value)} required/></label>
-      <label>Knitting direction<select disabled={busy} value={direction} onChange={e => setDirection(e.target.value as Direction)}>
+      <label>Knitting direction<select disabled={busy||!!meta.yoke} value={direction} onChange={e => setDirection(e.target.value as Direction)}>
         {Object.entries(directions).filter(([id])=>!chart.triangle || id!=='round').map(([id,label]) => <option key={id} value={id}>{label}</option>)}
       </select></label>
       {prior && <p>{initialRow === currentRow(prior) ? 'Keep row '+initialRow+'.' :

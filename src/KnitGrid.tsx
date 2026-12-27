@@ -27,7 +27,7 @@ const Stitches = memo(function Stitches({chart,y,cell,face}:{chart:KnitChart;y:n
     const fill = change ? '#f6c270' : border ? '#42847a' : colorAt(chart,y,x,face) ?? (row?'#d5dce2':'#eef1f3');
     paths.set(fill,(paths.get(fill) ?? '')+'M'+x*cell+' 0h'+cell+'v'+cell+'h-'+cell+'Z');
     const kind = chart.symbols[y*chart.meta.width+x];
-    if (kind) marks.push(<Glyph key={x} kind={kind} x={x*cell} size={cell}/>);
+    if (kind) marks.push(<Glyph key={x} kind={chart.meta.yoke&&kind==='M1'?'M':kind} x={x*cell} size={cell}/>);
     if (row && change) marks.push(<path key={x} stroke="#422500" strokeWidth={Math.max(1,cell*.12)}
       d={'M'+(x+.2)*cell+' '+cell*.5+'h'+cell*.6+(row.delta>0?'m-'+cell*.3+' -'+cell*.3+'v'+cell*.6:'')}/>);
     if (!row && index === NO_STITCH) marks.push(<path key={x} stroke="#67757c" strokeWidth={1.6}

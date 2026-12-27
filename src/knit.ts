@@ -22,6 +22,7 @@ export type KnitMeta = {
   name:string; source:Source; sourceKey:string; sentAt:number; direction:Direction;
   width:number; height:number; first:number; step:number; preview:string[][];
   double:boolean; initialRow:number;
+  yoke?:{repeats:number;direction:'top-down'|'bottom-up'};
 };
 export type KnitChart = {
   version:1|2; meta:KnitMeta; palette:Color[]; grid:number[][]; columns:number[];
@@ -131,6 +132,9 @@ const hex = (s:string) => typeof s === 'string' && /^#[0-9a-f]{6}$/i.test(s);
 export function validMeta(m:KnitMeta) {
   return !!m && typeof m.name === 'string' && !!m.name.trim() && typeof m.sourceKey === 'string'
     && Object.hasOwn(sources,m.source) && Object.hasOwn(directions,m.direction)
+    && (m.yoke===undefined || (m.yoke && m.source==='composer' && m.direction==='round' && !m.double
+      && Number.isInteger(m.yoke.repeats) && m.yoke.repeats>0 && m.yoke.repeats<=1024
+      && ['top-down','bottom-up'].includes(m.yoke.direction)))
     && Number.isSafeInteger(m.sentAt) && !isNaN(new Date(m.sentAt).getTime()) && typeof m.double === 'boolean'
     && Number.isSafeInteger(m.first) && Number.isSafeInteger(m.step) && m.step > 0
     && Number.isInteger(m.width) && m.width > 0 && m.width <= 512
@@ -144,6 +148,8 @@ export function readKnit(data:unknown):KnitChart {
   if ((c?.version !== 1 && c?.version !== 2) || !validMeta(c.meta)) throw new Error('Unsupported Knit chart.');
   const {width,height} = c.meta;
   const box = c.repeat;
+  if(c.meta.yoke && (c.version!==1||!box||box.top!==0||box.left!==0||box.right!==width-1||box.bottom!==height-1))
+    throw new Error('Invalid Yoke repeat.');
   if (!Array.isArray(c.palette) || !c.palette.every(p => p && hex(p.hex) && typeof p.label === 'string')
     || c.meta.double !== !!c.yarns || (c.yarns && (c.palette.length !== 4 || !hex(c.yarns.mc) || !hex(c.yarns.cc)))
     || !Array.isArray(c.grid) || c.grid.length !== height || !c.grid.every(row => Array.isArray(row) && row.length === width &&

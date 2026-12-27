@@ -44,7 +44,7 @@ function YarnStrip({runs}:Pick<Sequence,'runs'>) {
           const ink = yarnInk(color);
           return <li key={i} data-boundary={boundary} data-marker={marker} style={{width:tile,backgroundColor:color,color:ink}}
             aria-label={(marker?'Marker · ':'')+(boundary?'Repeat boundary · ':'')+color+' · '+(symbol ?? count)}>
-            {symbol ? <><Glyph kind={symbol} size={24} stroke={ink} halo={false}/><span>{symbol}</span></> : count}
+            {symbol==='M'?'M':symbol ? <><Glyph kind={symbol} size={24} stroke={ink} halo={false}/><span>{symbol}</span></> : count}
           </li>;
         })}
       </ol>
@@ -78,16 +78,17 @@ function RepeatDialog({repeats,guide,save,close}:{
   </Dialog>;
 }
 
-type Props = {guide:Sequence; offset:number; repeats:number; setRepeats:(value:number)=>void};
+type Props = {guide:Sequence; offset:number; repeats:number; setRepeats:(value:number)=>void;fixed?:boolean};
 
-export function KnitSequenceGuide({guide,offset,repeats,setRepeats}:Props) {
+export function KnitSequenceGuide({guide,offset,repeats,setRepeats,fixed}:Props) {
   const [editing,setEditing] = useState(false);
   const {runs,inBox,stitches,double} = guide;
   const count = knitCount(stitches,double,true);
   return <>
     {runs.length ? <YarnStrip key={offset+'-'+runs.length} runs={runs}/> : <div className="knit-no-stitches">{guide.row?'No body stitches':'No stitches'}</div>}
     {!guide.row && <div className="knit-totals">
-      {inBox ? <button aria-label="Edit repeat count" onClick={() => setEditing(true)} aria-haspopup="dialog">
+      {fixed?<span>Repeat · {count} × {repeats} = <b>{knitCount(stitches*repeats,double,true)}</b></span>:
+        inBox ? <button aria-label="Edit repeat count" onClick={() => setEditing(true)} aria-haspopup="dialog">
         Repeat · {count} × {repeats} = <b>{knitCount(stitches*repeats,double,true)}</b>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/>

@@ -1,7 +1,8 @@
 import type { SymbolKind } from './model';
 
-export function Glyph({ kind, x = 0, y = 0, size = 24, stroke = '#171717', halo = true }: { kind: SymbolKind; x?: number; y?: number; size?: number; stroke?: string; halo?: boolean }) {
-  const paths: Record<SymbolKind, React.ReactNode> = {
+export function Glyph({ kind, x = 0, y = 0, size = 24, stroke = '#171717', halo = true }: { kind: SymbolKind|'M'; x?: number; y?: number; size?: number; stroke?: string; halo?: boolean }) {
+  const paths: Record<SymbolKind|'M', React.ReactNode> = {
+    M: <path d="M5 19V5L12 15L19 5V19" />,
     YO: <circle cx="12" cy="12" r="7.5" />,
     SSK: <path d="M5 4 L19 20" />,
     K2tog: <path d="M5 20 L19 4" />,
