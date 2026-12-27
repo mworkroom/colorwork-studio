@@ -1,16 +1,27 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { Dialog } from './MotifImport';
 import { Glyph } from './glyphs';
 import { knitCount } from './knit';
+import { nextMarkerLeft } from './knitRemote';
 import { yarnInk, type Sequence } from './knitSequence';
 import { validRepeats } from './knitView';
 
-function YarnStrip({runs}:Pick<Sequence,'runs'>) {
+type MarkerControl = {nextMarker:Ref<()=>void>};
+
+function YarnStrip({runs,nextMarker}:Pick<Sequence,'runs'> & MarkerControl) {
   const frame = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const [edges,setEdges] = useState({left:false,right:false,inset:0});
   const tile = runs.some(r => r.count >= 100) ? 68 : 54;
   const gap = 6, button = 42;
+  useImperativeHandle(nextMarker,() => () => {
+    const el = track.current!;
+    const left = nextMarkerLeft(runs,el.scrollLeft,tile+gap);
+    if (left === null) return;
+    // Even the last short group can reach the left edge without widening the dock.
+    el.style.setProperty('--marker-stop',left+'px');
+    el.scrollLeft = left;
+  },[runs,tile]);
   function measure() {
     const el = track.current;
     if (!el || !frame.current) return;
@@ -78,14 +89,14 @@ function RepeatDialog({repeats,guide,save,close}:{
   </Dialog>;
 }
 
-type Props = {guide:Sequence; offset:number; repeats:number; setRepeats:(value:number)=>void;fixed?:boolean};
+type Props = MarkerControl & {guide:Sequence; offset:number; repeats:number; setRepeats:(value:number)=>void;fixed?:boolean};
 
-export function KnitSequenceGuide({guide,offset,repeats,setRepeats,fixed}:Props) {
+export function KnitSequenceGuide({guide,offset,repeats,setRepeats,fixed,nextMarker}:Props) {
   const [editing,setEditing] = useState(false);
   const {runs,inBox,stitches,double} = guide;
   const count = knitCount(stitches,double,true);
   return <>
-    {runs.length ? <YarnStrip key={offset+'-'+runs.length} runs={runs}/> : <div className="knit-no-stitches">{guide.row?'No body stitches':'No stitches'}</div>}
+    {runs.length ? <YarnStrip key={offset+'-'+runs.length+'-'+runs.some(r=>r.marker)} runs={runs} nextMarker={nextMarker}/> : <div className="knit-no-stitches">{guide.row?'No body stitches':'No stitches'}</div>}
     {!guide.row && <div className="knit-totals">
       {fixed?<span>Repeat · {count} × {repeats} = <b>{knitCount(stitches*repeats,double,true)}</b></span>:
         inBox ? <button aria-label="Edit repeat count" onClick={() => setEditing(true)} aria-haspopup="dialog">

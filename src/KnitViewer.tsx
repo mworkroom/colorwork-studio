@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { Dialog } from './MotifImport';
 import { KnitGrid } from './KnitGrid';
 import { KnitSequenceGuide } from './KnitSequenceGuide';
+import { KnitRemoteDialog } from './KnitRemoteDialog';
+import { loadRemoteKeys, remoteKey } from './knitRemote';
 import { readsFromRight, sequence } from './knitSequence';
 import { clamp, highlighters, markerDefaults, maxZoom, snapMarker, viewOptions, type ViewOptions } from './knitView';
 import { directions, includesRow, knitCount, type Face, type KnitChart } from './knit';
@@ -55,7 +57,9 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
   useEffect(() => {
     try { localStorage.setItem(key,JSON.stringify(view)); } catch { /* Still usable for this session. */ }
   },[key,view]);
-  const [settings,setSettings] = useState(false);
+  const [settings,setSettings] = useState<'view'|'remote'|null>(null);
+  const [keys,setKeys] = useState(loadRemoteKeys);
+  const nextMarker = useRef<(()=>void)|null>(null);
   const [recenter,setRecenter] = useState(0);
   const [scale,setScale] = useState({cell:24,min:8});
   const [size,setSize] = useState({height:0,dock:0});
@@ -96,14 +100,18 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
   useEffect(() => {
     if (settings) return;
     function remote(e:KeyboardEvent) {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented ||
-          (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || document.querySelector('dialog[open]')) return;
+      if (e.defaultPrevented || document.querySelector('dialog[open]') ||
+          (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable]'))) return;
+      const key = remoteKey(e);
+      if (key !== keys.marker && key !== keys.previous && key !== keys.next) return;
       e.preventDefault();
-      if (!e.repeat) void move(latest.current+(e.key === 'ArrowRight' ? meta.step : -meta.step));
+      if (e.repeat) return;
+      if (key === keys.marker) nextMarker.current?.();
+      else void move(latest.current+(key === keys.next ? meta.step : -meta.step));
     }
     window.addEventListener('keydown',remote);
     return () => window.removeEventListener('keydown',remote);
-  },[settings,meta.step,move]);
+  },[settings,keys,meta.step,move]);
 
   useLayoutEffect(() => {
     const measure = () => setSize({height:stage.current!.clientHeight,dock:dock.current!.offsetHeight});
@@ -140,7 +148,7 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
         <button aria-label="Fit width" title="Fit width" onClick={() => change({zoom:'fit'})}>Fit</button>
         <button aria-label="Zoom in" disabled={scale.cell >= maxZoom} onClick={() => zoom(1.25)}>+</button>
       </div>
-      <button className="secondary-button knit-settings" onClick={() => setSettings(true)} aria-haspopup="dialog">
+      <button className="secondary-button knit-settings" onClick={() => setSettings('view')} aria-haspopup="dialog">
         <i style={{background:highlighters[view.pen]}}/> View
       </button>
     </div>
@@ -164,6 +172,7 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
               change({lift:clamp(drag.current.lift+(drag.current.y-e.clientY)/size.height,0,.48)});
           }}
           onKeyDown={e => {
+            if (Object.values(keys).includes(e.key)) return;
             if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
               e.preventDefault();
               moveDock(e.key === 'ArrowUp' ? 20 : -20);
@@ -182,12 +191,14 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
             Next <span aria-hidden="true">›</span>
           </button>
         </div>
-        {guide && <KnitSequenceGuide guide={guide} offset={offset} repeats={meta.yoke?.repeats??view.repeats} fixed={!!meta.yoke}
+        {guide && <KnitSequenceGuide guide={guide} offset={offset} nextMarker={nextMarker} repeats={meta.yoke?.repeats??view.repeats} fixed={!!meta.yoke}
           setRepeats={repeats => change({repeats})}/>}
         {chart.triangle && !view.collapsed && <Shaping chart={chart} offset={offset} face={face}/>}
       </div>
     </div>
-    {settings && <Dialog title="Chart view" close={() => setSettings(false)}>
+    {settings === 'remote' && <KnitRemoteDialog keys={keys} close={() => setSettings('view')}
+      save={value => { setKeys(value); setSettings('view'); }}/>}
+    {settings === 'view' && <Dialog title="Chart view" close={() => setSettings(null)}>
       <div className="knit-options">
         <section><h3>Row movement</h3>
           <div className="knit-choices">
@@ -232,7 +243,10 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
           <p>Drag the floating guide up or down. Tap the row number to find your place. Compact hides the color sequence.</p>
           {meta.double && <p>Combined counts one pair per square. The guide swaps MC and CC on return rows.</p>}
         </section>
-        <button className="primary-button" onClick={() => setSettings(false)}>Done</button>
+        <div className="knit-options-actions">
+          <button className="secondary-button" aria-haspopup="dialog" onClick={() => setSettings('remote')}>Remote keys</button>
+          <button className="primary-button" onClick={() => setSettings(null)}>Done</button>
+        </div>
       </div>
     </Dialog>}
   </main>;

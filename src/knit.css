@@ -90,7 +90,8 @@
 .knit-dock[data-collapsed=true] .knit-current{font-size:20px}
 .knit-dock[data-guide=true]{width:max-content;padding-bottom:4px}
 .knit-strip,.knit-no-stitches{display:flex;align-items:center;justify-content:center;height:54px;margin-top:6px}
-.knit-track{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;scroll-snap-type:x mandatory}
+.knit-track{position:relative;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;scroll-snap-type:x mandatory}
+.knit-track::after{content:"";position:absolute;top:0;left:calc(100% + var(--marker-stop,0px) - 1px);width:1px;height:1px;pointer-events:none}
 .knit-track::-webkit-scrollbar{display:none}
 .knit-track ol{list-style:none;margin:0 auto;padding:0;display:flex;width:max-content;direction:ltr}
 .knit-track li{display:grid;justify-items:center;align-content:center;height:52px;border-radius:9px;box-shadow:inset 0 0 0 1px #ffffff70;font-size:29px;font-weight:700;font-variant-numeric:tabular-nums;scroll-snap-align:start}
@@ -121,6 +122,18 @@
 .knit-ten-option{display:flex;align-items:center;gap:10px;min-height:42px;font-size:16px;cursor:pointer}
 .knit-ten-option input{width:20px;height:20px;margin:0;accent-color:#17635c}
 .knit-options p{margin:8px 0 0;font-size:14px;color:var(--muted);line-height:1.4}
+.knit-options-actions{display:flex;gap:12px}
+.knit-options-actions button{flex:1;min-height:44px}
+.knit-remote p,.knit-remote [role=status]{margin:0;font-size:16px;line-height:1.45}
+.knit-remote [role=status]{min-height:4.4em;color:#23534e}
+.knit-remote [role=status] button{display:block;margin-top:8px}
+.knit-bindings{display:grid;gap:10px}
+.knit-bindings button{display:flex;align-items:center;gap:10px;min-height:58px;font-size:16px;text-align:left;white-space:normal}
+.knit-bindings button[aria-pressed=true]{background:#e4f4ef;border-color:#20776b;color:#125e55}
+.knit-bindings span{color:var(--muted)}
+.knit-bindings kbd{margin-left:auto;max-width:45%;overflow-wrap:anywhere;background:#f0f3f6;border:1px solid #cbd1d6;border-radius:6px;padding:5px 8px;font:inherit}
+.knit-remote footer{flex-wrap:wrap}
+.knit-remote footer button:first-child{margin-right:auto}
 .knit-choices,.knit-pens,.knit-fine{display:flex;gap:8px;align-items:center}
 .knit-options section button{background:white;border:1px solid #cbd1d6;color:#243035;font-size:15px;font-weight:600;border-radius:8px;min-height:42px;flex:1}
 .knit-choices button[aria-pressed=true]{background:#e4f4ef;border-color:#20776b;color:#125e55}
