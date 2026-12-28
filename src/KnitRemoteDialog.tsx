@@ -57,7 +57,7 @@ export function KnitRemoteDialog({keys,save,close}:{
       </div>
       <div role="status">
         {message || (listening ? 'No response? Check that the remote sends a keyboard key. Tap the action again to stop listening.'
-          : 'Next marker moves to the next gold line in the floating guide. Turn on “Mark every 10” in Row guide.')}
+          : 'Next marker moves to the next gold line in the floating guide. Choose 5 or 10 under Row guide.')}
         {listening && duplicate && <button className="secondary-button" onClick={() => {
           setDraft({...draft,[listening]:draft[duplicate],[duplicate]:draft[listening]});
           select(null);

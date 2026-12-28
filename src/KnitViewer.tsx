@@ -74,8 +74,9 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
   const writing = useRef(false);
   const offset = (row-meta.first)/meta.step;
   const fromRight = readsFromRight(meta.direction,offset) !== (!!chart.triangle && face==='Side B');
-  const guide = useMemo(() => view.collapsed || face !== 'Combined' ? null : sequence(chart,offset,view.markEveryTen),
-    [chart,offset,view.collapsed,view.markEveryTen,face]);
+  const guide = useMemo(() => view.collapsed || face !== 'Combined' ? null :
+    sequence(chart,offset,view.markerInterval,view.doubleGuide),
+    [chart,offset,view.collapsed,view.markerInterval,view.doubleGuide,face]);
 
   const blocked = status === 'conflict' || sync.conflicts.has(item.id) ||
     !local || local.revision !== item.revision || (status === 'saved' && local.ticket !== saved.current.ticket);
@@ -199,7 +200,7 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
     {settings === 'remote' && <KnitRemoteDialog keys={keys} close={() => setSettings('view')}
       save={value => { setKeys(value); setSettings('view'); }}/>}
     {settings === 'view' && <Dialog title="Chart view" close={() => setSettings(null)}>
-      <div className="knit-options">
+      <div className="knit-options knit-chart-options">
         <section><h3>Row movement</h3>
           <div className="knit-choices">
             <button aria-pressed={!view.fixed} onClick={() => change({fixed:false})}>Move highlight</button>
@@ -229,19 +230,30 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
           <p>Drag a line between columns. Markers do not change the color sequence.</p>
           {chart.triangle && <p>Purple dashes separate repeats. Blue marks the turn and pink dashes separate sections. Gold shows shaping and green shows borders.</p>}
         </section>
-        <section><h3>Row guide</h3>
+        <section className="knit-guide-options"><h3>Row guide</h3>
           <div className="knit-choices">
             <button aria-pressed={!view.collapsed} onClick={() => change({collapsed:false})}>Floating</button>
             <button aria-pressed={view.collapsed} onClick={() => change({collapsed:true})}>Compact</button>
             <button onClick={() => change({lift:0,collapsed:false})}>Reset height</button>
           </div>
-          <label className="knit-ten-option">
-            <input type="checkbox" checked={view.markEveryTen}
-              onChange={e => change({markEveryTen:e.target.checked})}/>
-            Mark every 10 {meta.double ? 'pairs' : 'stitches'} from the right
-          </label>
-          <p>Drag the floating guide up or down. Tap the row number to find your place. Compact hides the color sequence.</p>
-          {meta.double && <p>Combined counts one pair per square. The guide swaps MC and CC on return rows.</p>}
+          <p>{view.collapsed ? 'Compact hides the color sequence. Choose Floating to see it.' :
+            'Drag the guide up or down. Tap the row number to find your place.'}</p>
+          <h3>Marker interval</h3>
+          <div className="knit-choices" role="group" aria-label="Marker interval">
+            {([0,5,10] as const).map(n => <button key={n} aria-pressed={view.markerInterval === n}
+              onClick={() => change({markerInterval:n})}>{n ? n+' '+(meta.double ? 'pairs' : 'stitches') : 'Off'}</button>)}
+          </div>
+          <p>Gold lines count from the right, even on return rows.</p>
+          {meta.double && <>
+            <h3>Double knitting guide</h3>
+            <div className="knit-choices" role="group" aria-label="Double knitting guide">
+              {(['Combined','Auto','Expanded'] as const).map(mode => <button key={mode}
+                aria-pressed={view.doubleGuide === mode} onClick={() => change({doubleGuide:mode})}>{mode}</button>)}
+            </div>
+            <p>{view.doubleGuide === 'Auto' ? 'If any pair uses the same yarn twice, the whole row shows knit and purl colors side by side. Other rows show counts.' :
+              view.doubleGuide === 'Expanded' ? 'Each pair shows the knit color on the left and the purl color on the right.' :
+              'Show counts in chart colors. MC and CC swap on return rows.'}</p>
+          </>}
         </section>
         <div className="knit-options-actions">
           <button className="secondary-button" aria-haspopup="dialog" onClick={() => setSettings('remote')}>Remote keys</button>

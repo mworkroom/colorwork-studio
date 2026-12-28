@@ -1,5 +1,7 @@
 import type { KnitChart, Direction } from './knit.ts';
 import type { SymbolKind } from './model.ts';
+import type { DoubleGuide, MarkerInterval } from './knitView.ts';
+import { pairs } from './doubleKnitting.ts';
 import { knitRow } from './knitTriangle.ts';
 
 export function readsFromRight(direction:Direction,offset:number) {
@@ -18,6 +20,7 @@ export function yarnInk(hex:string) {
 
 export type Run = {
   color:string;
+  purl?:string; // Expanded guide: one knit/purl pair occupies a single slot.
   count:number;
   symbol?:SymbolKind|'M';
   boundary?:boolean;
@@ -26,19 +29,19 @@ export type Run = {
 
 // The physical markers stay in place when the work turns. Count from the
 // right edge of the worked stitches, after skipping blanks and No Stitch.
-function markTens(runs:Run[],stitches:number,fromRight:boolean) {
+function markGroups(runs:Run[],stitches:number,fromRight:boolean,interval:MarkerInterval) {
+  if (!interval) return runs;
   const marked:Run[] = [];
-  let remaining = fromRight ? 10 : stitches%10 || 10;
+  let remaining = fromRight ? interval : stitches%interval || interval;
   for (const run of runs) {
     let left = run.count;
     while (left > 0) {
       const marker = remaining === 0;
-      if (marker) remaining = 10;
+      if (marker) remaining = interval;
       const count = Math.min(remaining,left);
-      const part:Run = {color:run.color,count};
+      const part:Run = {...run,count};
       if (marker) part.marker = true;
-      if (run.boundary && left === run.count) part.boundary = true;
-      if (run.symbol) part.symbol = run.symbol;
+      if (left !== run.count) delete part.boundary;
       marked.push(part);
       remaining -= count;
       left -= count;
@@ -47,7 +50,7 @@ function markTens(runs:Run[],stitches:number,fromRight:boolean) {
   return marked;
 }
 
-export function sequence(chart:KnitChart,offset:number,markEveryTen=false) {
+export function sequence(chart:KnitChart,offset:number,interval:MarkerInterval=0,mode:DoubleGuide='Combined') {
   const {meta,repeat} = chart;
   const y = meta.height-1-offset;
   const fromRight = readsFromRight(meta.direction,offset);
@@ -56,21 +59,34 @@ export function sequence(chart:KnitChart,offset:number,markEveryTen=false) {
   const row=chart.triangle && knitRow(chart.triangle,meta.width,offset);
   const left = inBox ? repeat.left : row?.from ?? 0;
   const end = inBox ? repeat.right+1 : row?.to ?? meta.width;
+  // Decide once for the worked span, including pairs beyond the first marker.
+  const yarns = meta.double && (mode === 'Expanded' || (mode === 'Auto' &&
+    chart.grid[y].slice(left,end).some(code => code === 2 || code === 3))) ? chart.yarns : undefined;
   const edges=new Set(row?.edges);
   const runs:Run[] = [];
   let stitches = 0;
   // The two boundaries describe one set. Never join its last run to the next set.
   for (let i=0;i<end-left;i++) {
     const x = fromRight ? end-1-i : left+i;
-    // Use the knit yarn on the working face. The two same-yarn codes
-    // (pink and olive) keep their meaning on either side.
     const code = chart.grid[y][x];
+    const boundary=edges.has(fromRight ? x+1 : x);
+    if (yarns) {
+      const pair = pairs[code];
+      if (!pair) continue;
+      const knit = back ? pair.back : pair.front;
+      const purl = back ? pair.front : pair.back;
+      const run:Run = {color:knit === 'MC' ? yarns.mc : yarns.cc,purl:purl === 'MC' ? yarns.mc : yarns.cc,count:1};
+      if (boundary) run.boundary = true;
+      runs.push(run);
+      stitches++;
+      continue;
+    }
+    // Combined swaps the two mixed pairs on return rows.
     const hex = chart.palette[back && (code === 0 || code === 1) ? 1-code : code]?.hex;
     if (!hex) continue;
     const color = hex.toUpperCase();
     const symbol = chart.symbols[y*meta.width+x];
     const last = runs.at(-1);
-    const boundary=edges.has(fromRight ? x+1 : x);
     if (symbol) runs.push({color,symbol:meta.yoke&&symbol==='M1'?'M':symbol,count:1});
     else if (boundary) runs.push({color,count:1,boundary:true});
     else if (last && !last.symbol && last.color === color) last.count++;
@@ -78,7 +94,8 @@ export function sequence(chart:KnitChart,offset:number,markEveryTen=false) {
     // Each supported symbol produces one stitch, including SSK and K2tog.
     stitches++;
   }
-  return {inBox,runs:markEveryTen ? markTens(runs,stitches,fromRight) : runs,stitches,double:meta.double,row};
+  return {inBox,runs:markGroups(runs,stitches,fromRight,interval),stitches,double:meta.double,row,
+    expanded:!!yarns,interval};
 }
 
 export type Sequence = ReturnType<typeof sequence>;

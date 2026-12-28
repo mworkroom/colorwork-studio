@@ -3,9 +3,12 @@ import type { RepeatBox } from './model.ts';
 export const highlighters = {
   Lemon:'#ffdb34', Mint:'#41eaaa', Sky:'#56c8ff', Lilac:'#bd94ff', Rose:'#ff82ac', Orange:'#ff9b42',
 };
+export type MarkerInterval = 0 | 5 | 10;
+export type DoubleGuide = 'Combined' | 'Auto' | 'Expanded';
 export type ViewOptions = {
   fixed:boolean; pen:keyof typeof highlighters; markers:number[];
-  lift:number; collapsed:boolean; zoom:number | 'auto' | 'fit'; repeats:number; markEveryTen:boolean;
+  lift:number; collapsed:boolean; zoom:number | 'auto' | 'fit'; repeats:number;
+  markerInterval:MarkerInterval; doubleGuide:DoubleGuide;
 };
 
 export const clamp = (n:number,low:number,high:number) => Math.min(high,Math.max(low,n));
@@ -16,14 +19,16 @@ export function validRepeats(value:unknown):value is number {
 }
 
 export function viewOptions(raw:unknown,width:number):ViewOptions {
-  const v = raw as Partial<ViewOptions> | null;
+  const v = raw as (Partial<ViewOptions> & {markEveryTen?:boolean}) | null;
+  const interval = v?.markerInterval ?? (v?.markEveryTen === true ? 10 : 0);
   const lines = v?.markers;
   const markers = Array.isArray(lines) && lines.length <= 2 && lines.every((n,i) =>
     Number.isInteger(n) && n >= 0 && n <= width && (!i || n > lines[i-1])) ? lines : [];
   return {
     fixed:v?.fixed === true, collapsed:v?.collapsed === true, markers,
     repeats:validRepeats(v?.repeats) ? v.repeats : 1,
-    markEveryTen:v?.markEveryTen === true,
+    markerInterval:interval === 5 || interval === 10 ? interval : 0,
+    doubleGuide:v?.doubleGuide === 'Combined' || v?.doubleGuide === 'Expanded' ? v.doubleGuide : 'Auto',
     pen:v?.pen && Object.hasOwn(highlighters,v.pen) ? v.pen : 'Lemon',
     lift:typeof v?.lift === 'number' && Number.isFinite(v.lift) ? clamp(v.lift,0,.48) : 0,
     zoom:v?.zoom === 'fit' ? 'fit' : typeof v?.zoom === 'number' && Number.isFinite(v.zoom) ? clamp(Math.round(v.zoom),1,maxZoom) : 'auto',

@@ -107,12 +107,12 @@ test('Row 12 of 48 pairs starts with eight from the left, splitting pink across 
     ['#FFFFFF',2],['#000000',1],['#FFFFFF',3],['#000000',1],['#ED999F',3],['#708336',2],
   ]);
   assert.deepEqual(groups(plain),[48]);
-  const marked = sequence(c,11,true);
+  const marked = sequence(c,11,10);
   assert.deepEqual(groups(marked),[8,10,10,10,10]);
   assert.deepEqual(marked.runs.slice(4,6),[
     {color:'#ED999F',count:1},{color:'#ED999F',count:2,marker:true},
   ]);
-  assert.deepEqual(groups(sequence(c,10,true)),[10,10,10,10,8]);
+  assert.deepEqual(groups(sequence(c,10,10)),[10,10,10,10,8]);
   assert.equal(marked.stitches,48);
   c.palette[0].hex='#163e46';
   c.palette[1].hex='#eff0d4';
@@ -124,13 +124,64 @@ test('Markers count actual worked stitches inside one repeat and preserve symbol
   c.repeat={left:1,right:22,top:0,bottom:0};
   c.grid[0][17]=NO_STITCH;
   c.symbols[11]='SSK';
-  const guide=sequence(c,0,true);
+  const guide=sequence(c,0,10);
   assert.equal(guide.stitches,20);
   assert.deepEqual(groups(guide),[10,10]);
   assert.deepEqual(guide.runs.map(r=>r.symbol ?? r.count),[10,'SSK',9]);
   assert.equal(guide.runs[1].marker,true);
-  assert.deepEqual(sequence(chart('00'),0,true).runs,sequence(chart('00'),0).runs);
-  assert.deepEqual(sequence(chart('...'),0,true).runs,[]);
+  assert.deepEqual(sequence(chart('00'),0,10).runs,sequence(chart('00'),0).runs);
+  assert.deepEqual(sequence(chart('...'),0,10).runs,[]);
+  const byFive=sequence(c,0,5,'Expanded');
+  assert.equal(byFive.expanded,false);
+  assert.deepEqual(groups(byFive),[5,5,5,5]);
+  assert.equal(byFive.runs[2].symbol,'SSK');
+  assert.equal(byFive.runs[2].marker,true);
+});
+
+test('Auto expands the entire worked span for even a single same-yarn pair, never by palette size',()=>{
+  const c=combined(['0'.repeat(12),'0'.repeat(12)]);
+  const normal=sequence(c,0,5,'Auto');
+  assert.equal(normal.expanded,false);
+  assert.deepEqual(groups(normal),[5,5,2]);
+  assert.equal(sequence(c,0,0,'Expanded').runs.length,12);
+  for (const code of [2,3]) {
+    c.grid[1][0]=code;
+    const expanded=sequence(c,0,5,'Auto');
+    assert.equal(expanded.expanded,true);
+    assert.ok(expanded.runs.every(r=>r.purl && r.count===1));
+    assert.deepEqual(groups(expanded),[5,5,2]);
+    assert.equal(expanded.stitches,12);
+    assert.equal(sequence(c,0,5,'Combined').expanded,false);
+  }
+  c.repeat={left:1,right:11,top:1,bottom:1};
+  assert.equal(sequence(c,0,5,'Auto').expanded,false);
+  c.grid[1][2]=NO_STITCH;
+  c.grid[1][3]=2;
+  assert.deepEqual(groups(sequence(c,0,5,'Auto')),[5,5]);
+  assert.equal(sequence(c,1,5,'Auto').expanded,false);
+});
+
+test('Expanded pairs follow the actual yarns and working side without a second reversal',()=>{
+  const c=combined(['0110','0110'],['1010','1010']);
+  c.yarns={mc:'#123456',cc:'#F3E2D1'};
+  const order=i=>sequence(c,i,5,'Auto').runs.map(r=>[r.color,r.purl]);
+  const {mc,cc}=c.yarns;
+  assert.deepEqual(order(0),[[mc,mc],[cc,cc],[cc,mc],[mc,cc]]);
+  assert.deepEqual(order(1),[[cc,mc],[mc,cc],[cc,cc],[mc,mc]]);
+  c.meta.direction='left';
+  assert.deepEqual(order(1),[[mc,mc],[cc,cc],[mc,cc],[cc,mc]]);
+  c.meta.direction='round';
+  assert.deepEqual(order(1),order(0));
+});
+
+test('48-pair return row starts with three pairs and preserves the five-pair example',()=>{
+  const c=combined(['0'.repeat(48),'0'.repeat(48)]);
+  c.grid[0].splice(3,5,1,1,3,2,0);
+  const guide=sequence(c,1,5,'Auto');
+  assert.deepEqual(groups(guide),[3,5,5,5,5,5,5,5,5,5]);
+  assert.deepEqual(guide.runs.slice(3,8).flatMap(r=>[r.color,r.purl]),
+    [...'0101001110'].map(n=>n==='0'?'#000000':'#FFFFFF'));
+  assert.deepEqual(groups(sequence(c,0,5,'Expanded')),[5,5,5,5,5,5,5,5,5,3]);
 });
 
 test('Color contrast works for light and dark yarns', () => {

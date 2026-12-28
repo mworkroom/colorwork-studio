@@ -44,10 +44,14 @@ test('73 body pairs are read exactly once, split at real group boundaries in eit
     assert.deepEqual([full,period.span,after,border,cord,leftPart+rightPart],[2,32,75,2,6,9]);
     assert.deepEqual(guide.runs.map(r=>r.count),fixed==='right'?[9,32,32]:[32,32,9]);
     assert.equal(guide.runs.filter(r=>r.boundary).length,2);
-    const marked=sequence(c,141,true);
+    const marked=sequence(c,141,10);
     assert.equal(marked.runs.filter(r=>r.marker).length,7);
     assert.equal(marked.runs.filter(r=>r.boundary).length,2);
     assert.equal(marked.stitches,73);
+    const expanded=sequence(c,141,5,'Expanded');
+    assert.equal(expanded.runs.length,73);
+    assert.equal(expanded.runs.filter(r=>r.marker).length,14);
+    assert.equal(expanded.runs.filter(r=>r.boundary).length,2);
     c.meta.direction='left';
     assert.deepEqual(sequence(c,141).runs.map(r=>r.count),guide.runs.map(r=>r.count).reverse());
     assert.deepEqual([140,141,142].map(i=>sequence(c,i).row.delta),[1,0,-1]);

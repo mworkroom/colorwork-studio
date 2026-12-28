@@ -91,7 +91,7 @@
 .knit-dock[data-guide=true]{width:max-content;padding-bottom:4px}
 .knit-strip,.knit-no-stitches{display:flex;align-items:center;justify-content:center;height:54px;margin-top:6px}
 .knit-track{position:relative;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;scroll-snap-type:x mandatory}
-.knit-track::after{content:"";position:absolute;top:0;left:calc(100% + var(--marker-stop,0px) - 1px);width:1px;height:1px;pointer-events:none}
+.knit-track::after{content:"";position:absolute;top:0;left:calc(100% + var(--marker-index,0) * var(--knit-pitch) - 1px);width:1px;height:1px;pointer-events:none}
 .knit-track::-webkit-scrollbar{display:none}
 .knit-track ol{list-style:none;margin:0 auto;padding:0;display:flex;width:max-content;direction:ltr}
 .knit-track li{display:grid;justify-items:center;align-content:center;height:52px;border-radius:9px;box-shadow:inset 0 0 0 1px #ffffff70;font-size:29px;font-weight:700;font-variant-numeric:tabular-nums;scroll-snap-align:start}
@@ -99,9 +99,17 @@
 .knit-track li[data-boundary=true]{position:relative}
 .knit-track li[data-boundary=true]::before{content:"";position:absolute;left:-4px;inset-block:1px;border-left:2px dashed #d3afff}
 /* Keep the divider inside the snapped slot so a page never starts with a clipped count. */
-.knit-track li[data-marker=true]{position:relative;margin-left:10px;max-width:44px;scroll-margin-left:10px}
-.knit-track li[data-marker=true]::after{content:"";position:absolute;left:-10px;inset-block:0;width:4px;border-radius:2px;background:#ffcf57}
-.knit-track li[data-marker=true][data-boundary=true]::before{left:-15px}
+.knit-track li[data-marker=true]{position:relative}
+.knit-track li:not(.knit-pair)[data-marker=true]{margin-left:10px;max-width:44px;scroll-margin-left:10px}
+.knit-track li[data-marker=true]::after{content:"";position:absolute;left:0;inset-block:0;width:4px;border-radius:2px;background:#ffcf57}
+.knit-track li:not(.knit-pair)[data-marker=true]::after{left:-10px}
+.knit-track li:not(.knit-pair)[data-marker=true][data-boundary=true]::before{left:-15px}
+.knit-track .knit-pair{display:flex;align-items:center;justify-content:center;gap:3px;box-shadow:none}
+.knit-pair i{width:calc((100% - 24px)/2);height:48px;border-radius:8px;box-shadow:inset 0 0 0 1px #ffffffa6}
+@media(max-width:740px){
+  .knit-track .knit-pair{gap:2px}
+  .knit-pair i{width:calc((100% - 14px)/2);max-width:45px;height:auto;aspect-ratio:3/4;max-height:48px;border-radius:4px}
+}
 .knit-shaping{display:grid;gap:4px;padding:7px 5px;color:#dce7e9;font-size:16px;line-height:1.35;font-variant-numeric:tabular-nums}
 .knit-shaping>div{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 16px}
 .knit-shaping span{overflow-wrap:anywhere;max-width:100%}
@@ -119,8 +127,15 @@
 .knit-repeat-form output{font-size:18px;font-weight:600;text-align:center;color:var(--accent)}
 .knit-options{padding:16px 22px;display:grid;gap:16px}
 .knit-options h3{font-size:16px;margin:0 0 9px}
-.knit-ten-option{display:flex;align-items:center;gap:10px;min-height:42px;font-size:16px;cursor:pointer}
-.knit-ten-option input{width:20px;height:20px;margin:0;accent-color:#17635c}
+.knit-guide-options h3:not(:first-child){margin-top:18px}
+.knit-guide-options .knit-choices{flex-wrap:wrap}
+.knit-guide-options .knit-choices button{min-width:max-content}
+@media(min-width:850px){
+  .motif-dialog:has(.knit-chart-options){width:min(890px,96vw)}
+  .knit-chart-options{grid-template-columns:1fr 1fr;column-gap:24px}
+  .knit-guide-options{grid-column:2;grid-row:1/4;border-left:1px solid #dce1e6;padding-left:24px}
+  .knit-options-actions{grid-column:1/-1}
+}
 .knit-options p{margin:8px 0 0;font-size:14px;color:var(--muted);line-height:1.4}
 .knit-options-actions{display:flex;gap:12px}
 .knit-options-actions button{flex:1;min-height:44px}

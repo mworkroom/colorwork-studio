@@ -1,4 +1,4 @@
-import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { Dialog } from './MotifImport';
 import { Glyph } from './glyphs';
 import { knitCount } from './knit';
@@ -8,32 +8,36 @@ import { validRepeats } from './knitView';
 
 type MarkerControl = {nextMarker:Ref<()=>void>};
 
-function YarnStrip({runs,nextMarker}:Pick<Sequence,'runs'> & MarkerControl) {
+function YarnStrip({runs,expanded,nextMarker}:Pick<Sequence,'runs'|'expanded'> & MarkerControl) {
   const frame = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
-  const [edges,setEdges] = useState({left:false,right:false,inset:0});
-  const tile = runs.some(r => r.count >= 100) ? 68 : 54;
+  const fullTile = expanded ? 114 : runs.some(r => r.count >= 100) ? 68 : 54;
+  const [edges,setEdges] = useState({left:false,right:false,inset:0,tile:fullTile});
+  const {tile} = edges;
   const gap = 6, button = 42;
   useImperativeHandle(nextMarker,() => () => {
     const el = track.current!;
     const left = nextMarkerLeft(runs,el.scrollLeft,tile+gap);
     if (left === null) return;
-    // Even the last short group can reach the left edge without widening the dock.
-    el.style.setProperty('--marker-stop',left+'px');
+    // Reserve enough scroll space for the last group, even after a rotation.
+    el.style.setProperty('--marker-index',String(left/(tile+gap)));
     el.scrollLeft = left;
   },[runs,tile]);
   function measure() {
     const el = track.current;
     if (!el || !frame.current) return;
     const width = frame.current.clientWidth;
-    const overflow = runs.length*(tile+gap)-gap > width;
-    // Keep a two-digit count from looking like a single stitch at either edge.
     const available = width-2*(button+gap);
-    const inset = overflow ? ((available+gap)%(tile+gap))/2 : 0;
+    // Fit five whole pairs on a narrow screen, reserving arrows only for longer rows.
+    const pairSpace = runs.length > 5 ? available : width;
+    const pairPitch = Math.floor((pairSpace+gap)/Math.min(5,runs.length));
+    const pitch = expanded ? Math.min(fullTile+gap,Math.max(48,pairPitch)) : fullTile+gap;
+    const overflow = runs.length*pitch-gap > width;
+    const inset = overflow ? ((available+gap)%pitch)/2 : 0;
     setEdges({
       left:overflow && el.scrollLeft>1,
-      right:overflow && el.scrollLeft+available-inset*2<el.scrollWidth-1,
-      inset,
+      right:overflow && el.scrollLeft+available-inset*2<runs.length*pitch-gap-1,
+      inset,tile:pitch-gap,
     });
   }
   useLayoutEffect(() => {
@@ -41,20 +45,27 @@ function YarnStrip({runs,nextMarker}:Pick<Sequence,'runs'> & MarkerControl) {
     observer.observe(frame.current!);
     measure();
     return () => observer.disconnect();
-  },[]);
+  },[fullTile,runs.length,expanded]);
   function page(direction:number) {
     const el = track.current!;
     el.scrollBy({left:direction*(el.clientWidth+gap),behavior:'smooth'});
   }
   const scroll = edges.left || edges.right;
-  return <div className="knit-strip" ref={frame} style={{paddingInline:edges.inset,gap}}>
+  // Keep the natural width independent of compact tile sizes when rotating the device.
+  return <div className="knit-strip" ref={frame} style={{paddingInline:edges.inset,gap,
+    width:expanded ? runs.length*(fullTile+gap)-gap : undefined,maxWidth:'100%'}}>
     {scroll && <button style={{width:button}} aria-label="Earlier colors" disabled={!edges.left} onClick={() => page(-1)}>‹</button>}
-    <div className="knit-track" ref={track} onScroll={measure}>
+    <div className="knit-track" ref={track} onScroll={measure} style={{'--knit-pitch':tile+gap+'px'} as CSSProperties}>
       <ol aria-label="Knitting order" style={{gap}}>
-        {runs.map(({color,count,symbol,boundary,marker},i) => {
+        {runs.map(({color,purl,count,symbol,boundary,marker},i) => {
+          const prefix = (marker?'Marker · ':'')+(boundary?'Repeat boundary · ':'');
+          if (purl) return <li key={i} className="knit-pair" data-boundary={boundary} data-marker={marker}
+            style={{width:tile}} aria-label={prefix+'Knit '+color+', purl '+purl}>
+            <i style={{backgroundColor:color}}/><i style={{backgroundColor:purl}}/>
+          </li>;
           const ink = yarnInk(color);
           return <li key={i} data-boundary={boundary} data-marker={marker} style={{width:tile,backgroundColor:color,color:ink}}
-            aria-label={(marker?'Marker · ':'')+(boundary?'Repeat boundary · ':'')+color+' · '+(symbol ?? count)}>
+            aria-label={prefix+color+' · '+(symbol ?? count)}>
             {symbol==='M'?'M':symbol ? <><Glyph kind={symbol} size={24} stroke={ink} halo={false}/><span>{symbol}</span></> : count}
           </li>;
         })}
@@ -96,7 +107,9 @@ export function KnitSequenceGuide({guide,offset,repeats,setRepeats,fixed,nextMar
   const {runs,inBox,stitches,double} = guide;
   const count = knitCount(stitches,double,true);
   return <>
-    {runs.length ? <YarnStrip key={offset+'-'+runs.length+'-'+runs.some(r=>r.marker)} runs={runs} nextMarker={nextMarker}/> : <div className="knit-no-stitches">{guide.row?'No body stitches':'No stitches'}</div>}
+    {runs.length ? <YarnStrip key={[offset,runs.length,guide.interval,guide.expanded].join('-')}
+      runs={runs} expanded={guide.expanded} nextMarker={nextMarker}/> :
+      <div className="knit-no-stitches">{guide.row?'No body stitches':'No stitches'}</div>}
     {!guide.row && <div className="knit-totals">
       {fixed?<span>Repeat · {count} × {repeats} = <b>{knitCount(stitches*repeats,double,true)}</b></span>:
         inBox ? <button aria-label="Edit repeat count" onClick={() => setEditing(true)} aria-haspopup="dialog">

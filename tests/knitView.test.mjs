@@ -43,11 +43,21 @@ test('Marker edges enclose the inclusive repeat and snap without crossing or cha
 });
 
 test('Remember per-chart controls and discard invalid marker boundaries after a resize', () => {
-  const saved = {pen:'Mint',markers:[3,12],fixed:true,lift:.2,collapsed:false,zoom:'fit',repeats:12,markEveryTen:true};
-  assert.equal(viewOptions({pen:'Mint'},20).markEveryTen,false);
-  assert.equal(viewOptions({markEveryTen:'true'},20).markEveryTen,false);
+  const saved = {pen:'Mint',markers:[3,12],fixed:true,lift:.2,collapsed:false,zoom:'fit',repeats:12,markerInterval:5,doubleGuide:'Expanded'};
   assert.deepEqual(viewOptions(saved,20),saved);
   assert.deepEqual(viewOptions(saved,10).markers,[]);
   assert.deepEqual(viewOptions({pen:'bad',markers:[2,2],lift:NaN,zoom:Infinity},10),viewOptions(null,10));
   assert.equal(viewOptions({lift:1},10).lift,.48);
+});
+
+test('Migrate physical marker settings without moving them and default the double guide to Auto', () => {
+  for (const [raw,n] of [[null,0],[{markEveryTen:true},10],[{markEveryTen:false},0],[{markEveryTen:'true'},0],
+    [{markerInterval:0,markEveryTen:true},0],[{markerInterval:5},5],[{markerInterval:10},10],[{markerInterval:7},0]]) {
+    const v=viewOptions(raw,48);
+    assert.equal(v.markerInterval,n);
+    assert.equal(v.doubleGuide,'Auto');
+    assert.deepEqual(viewOptions(v,48),v);
+  }
+  assert.equal(viewOptions({doubleGuide:'Combined'},48).doubleGuide,'Combined');
+  assert.equal(viewOptions({doubleGuide:'bad'},48).doubleGuide,'Auto');
 });
