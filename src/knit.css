@@ -69,6 +69,10 @@
 .knit-paper{margin:auto}
 .knit-grid{position:relative;background:white}
 .knit-repeat{position:absolute;pointer-events:none;outline:3px solid #e43d58;outline-offset:-1.5px}
+.knit-group-lines{position:absolute;inset-block:0;pointer-events:none;color:#ff36bb}
+.knit-group-lines::before,.knit-group-lines::after{content:"";position:absolute;inset-block:0;width:3px;background:currentColor;box-shadow:0 0 0 1px #43062b66;transform:translateX(-50%)}
+.knit-group-lines::before{left:0}
+.knit-group-lines::after{left:100%}
 .knit-grid>svg,.knit-axis{display:block;background:white}
 .knit-grid>svg{cursor:pointer}
 .knit-scroll text{font-size:15px;text-anchor:middle;dominant-baseline:central;fill:#273538;font-weight:600}
@@ -90,6 +94,13 @@
 .knit-dock[data-collapsed=true] .knit-current{font-size:20px}
 .knit-dock[data-guide=true]{width:max-content;padding-bottom:4px}
 .knit-strip,.knit-no-stitches{display:flex;align-items:center;justify-content:center;height:54px;margin-top:6px}
+.knit-strip[data-grouped=true]{height:82px}
+.knit-strip[data-grouped=true]>button{margin-bottom:28px}
+.knit-groups{display:flex;width:max-content;margin:0 auto}
+.knit-groups button{display:grid;place-items:center;padding:0;height:28px;border:0;background:none;color:#ffa9df;font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
+.knit-groups span{min-width:30px;padding:1px 6px;border-radius:6px;line-height:20px}
+.knit-groups [aria-current] span{background:#ff89d4;color:#25121e;font-weight:750}
+.knit-groups button:focus-visible{outline-offset:-2px}
 .knit-track{position:relative;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;scroll-snap-type:x mandatory}
 .knit-track::after{content:"";position:absolute;top:0;left:calc(100% + var(--marker-index,0) * var(--knit-pitch) - 1px);width:1px;height:1px;pointer-events:none}
 .knit-track::-webkit-scrollbar{display:none}
@@ -115,7 +126,7 @@
 .knit-shaping span{overflow-wrap:anywhere;max-width:100%}
 .knit-shaping b{color:#fff}
 .knit-shaping strong{color:#95d4ff}
-.knit-strip button{flex:none;border:0;border-radius:9px;height:52px;background:#ffffff20;color:white;font-size:28px;line-height:1}
+.knit-strip>button{flex:none;border:0;border-radius:9px;height:52px;background:#ffffff20;color:white;font-size:28px;line-height:1}
 .knit-totals{min-height:38px;display:grid;place-items:center;color:#dce7e9;font-size:16px;font-variant-numeric:tabular-nums}
 .knit-totals b{color:white}
 .knit-totals button{color:inherit;border:none;background:none;border-radius:8px;padding:9px 12px}

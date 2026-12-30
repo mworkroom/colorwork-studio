@@ -184,6 +184,37 @@ test('48-pair return row starts with three pairs and preserves the five-pair exa
   assert.deepEqual(groups(sequence(c,0,5,'Expanded')),[5,5,5,5,5,5,5,5,5,3]);
 });
 
+test('Row 22 groups have distinct guide spans and chart edges in working order',()=>{
+  const c=combined(Array(22).fill('0'.repeat(48)));
+  const line='001'+'0'.repeat(19)+'1111'+'0'.repeat(19)+'100';
+  c.grid[0]=Array.from(line,Number);
+  const row=sequence(c,21,10,'Auto');
+  assert.deepEqual(row.runs.map(r=>r.count),[2,1,5,10,4,4,2,10,7,1,2]);
+  assert.deepEqual(row.groups,[
+    {number:1,start:0,end:3,left:0,right:8},
+    {number:2,start:3,end:4,left:8,right:18},
+    {number:3,start:4,end:7,left:18,right:28},
+    {number:4,start:7,end:8,left:28,right:38},
+    {number:5,start:8,end:11,left:38,right:48},
+  ]);
+  const reverse=sequence(c,20,10,'Expanded').groups;
+  assert.deepEqual(reverse[0],{number:1,start:0,end:10,left:38,right:48});
+  assert.deepEqual(reverse.at(-1),{number:5,start:40,end:48,left:0,right:8});
+  assert.deepEqual(sequence(c,21,0).groups,[]);
+});
+
+test('Group lines use worked chart columns inside a repeat and skip empty edges',()=>{
+  const c=chart('1.00.000000.1');
+  c.repeat={left:1,right:11,top:0,bottom:0};
+  c.grid[0][7]=NO_STITCH;
+  const guide=sequence(c,0,5);
+  assert.deepEqual(guide.groups,[
+    {number:1,start:0,end:1,left:5,right:11},
+    {number:2,start:1,end:2,left:2,right:4},
+  ]);
+  assert.deepEqual(sequence(chart('...'),0,5).groups,[]);
+});
+
 test('Color contrast works for light and dark yarns', () => {
   assert.equal(yarnInk('#FFFFFF'),'#000000');
   assert.equal(yarnInk('#000000'),'#ffffff');

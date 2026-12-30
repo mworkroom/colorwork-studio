@@ -4,7 +4,7 @@ import { KnitGrid } from './KnitGrid';
 import { KnitSequenceGuide } from './KnitSequenceGuide';
 import { KnitRemoteDialog } from './KnitRemoteDialog';
 import { loadRemoteKeys, remoteKey } from './knitRemote';
-import { readsFromRight, sequence } from './knitSequence';
+import { readsFromRight, sequence, type GuideGroup } from './knitSequence';
 import { clamp, highlighters, markerDefaults, maxZoom, snapMarker, viewOptions, type ViewOptions } from './knitView';
 import { directions, includesRow, knitCount, type Face, type KnitChart } from './knit';
 import { deviceRow, type DeviceItem } from './knitOffline';
@@ -77,6 +77,10 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
   const guide = useMemo(() => view.collapsed || face !== 'Combined' ? null :
     sequence(chart,offset,view.markerInterval,view.doubleGuide),
     [chart,offset,view.collapsed,view.markerInterval,view.doubleGuide,face]);
+  const [selectedGroup,setSelectedGroup] = useState<GuideGroup>();
+  // A new row or guide starts at its own first group, even before the strip mounts.
+  const group = selectedGroup && guide?.groups[selectedGroup.number-1] === selectedGroup
+    ? selectedGroup : guide?.groups[0];
 
   const blocked = status === 'conflict' || sync.conflicts.has(item.id) ||
     !local || local.revision !== item.revision || (status === 'saved' && local.ticket !== saved.current.ticket);
@@ -159,7 +163,7 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
     {blocked && <p role="alert">The chart or saved row changed. Go to All charts to review it.</p>}
     <div className="knit-stage" ref={stage}>
       <KnitGrid chart={chart} face={face} active={meta.height-1-offset} choose={move} view={view}
-        scrollKey={key+':scroll:'+item.revision}
+        scrollKey={key+':scroll:'+item.revision} group={group}
         change={change} covered={lift+baseCover} recenter={recenter} reportScale={setScale}/>
       <div className="knit-dock" ref={dock} style={{bottom:lift+14}} data-collapsed={view.collapsed} data-guide={!!guide}>
         {!view.collapsed && <div className="knit-grip" role="slider" tabIndex={0} aria-label="Guide height"
@@ -193,7 +197,7 @@ export function KnitViewer({shelf,item,chart,close}:Props) {
           </button>
         </div>
         {guide && <KnitSequenceGuide guide={guide} offset={offset} nextMarker={nextMarker} repeats={meta.yoke?.repeats??view.repeats} fixed={!!meta.yoke}
-          setRepeats={repeats => change({repeats})}/>}
+          onGroup={setSelectedGroup} setRepeats={repeats => change({repeats})}/>}
         {chart.triangle && !view.collapsed && <Shaping chart={chart} offset={offset} face={face}/>}
       </div>
     </div>

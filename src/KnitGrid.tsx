@@ -1,13 +1,14 @@
 import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { Glyph } from './glyphs';
 import { colorAt, NO_STITCH, type Face, type KnitChart } from './knit';
-import { readsFromRight } from './knitSequence';
+import { readsFromRight, type GuideGroup } from './knitSequence';
 import { knitRow } from './knitTriangle';
 import { clamp, followRow, highlighters, maxZoom, rowLayout, snapMarker, type ViewOptions } from './knitView';
 
 type GridProps = {
   chart:KnitChart; face:Face; active:number; choose:(row:number)=>void;
   view:ViewOptions; change:(patch:Partial<ViewOptions>)=>void; covered:number;
+  group?:GuideGroup;
   recenter:number; scrollKey:string; reportScale:(scale:{cell:number;min:number})=>void;
 };
 
@@ -41,7 +42,7 @@ const Stitches = memo(function Stitches({chart,y,cell,face}:{chart:KnitChart;y:n
   </>;
 });
 
-export function KnitGrid({chart,face,active,choose,view,change,covered,recenter,reportScale,scrollKey}:GridProps) {
+export function KnitGrid({chart,face,active,choose,view,change,covered,recenter,reportScale,scrollKey,group}:GridProps) {
   const {meta:{height,width,first,step},repeat} = chart;
   const ref = useRef<HTMLDivElement>(null);
   const [top,setTop] = useState(0);
@@ -105,6 +106,16 @@ export function KnitGrid({chart,face,active,choose,view,change,covered,recenter,
     el.scrollTop = followRow({anchor,safe,top:pad,bottom},active,cell,el.scrollTop,view.fixed);
     setTop(el.scrollTop);
   },[active,cell,anchor,safe,pad,bottom,view.fixed,recenter,size.h,size.w,scrollKey]);
+
+  // Only pan when the new group would be outside the zoomed viewport.
+  useLayoutEffect(() => {
+    if (!group || !size.w) return;
+    const el = ref.current!;
+    const left = margin+group.left*cell;
+    const right = margin+group.right*cell;
+    if (left < el.scrollLeft+4 || right > el.scrollLeft+size.w-4)
+      el.scrollLeft = (left+right-size.w)/2;
+  },[group,cell,margin,size.w]);
 
   useLayoutEffect(() => {
     if (!size.h) return;
@@ -199,6 +210,8 @@ export function KnitGrid({chart,face,active,choose,view,change,covered,recenter,
         </svg>
         {repeat && <div className="knit-repeat" style={{left:margin+repeat.left*cell,top:repeat.top*cell,
           width:(repeat.right-repeat.left+1)*cell,height:(repeat.bottom-repeat.top+1)*cell}}/>}
+        {group && <div className="knit-group-lines" aria-hidden="true"
+          style={{left:margin+group.left*cell,width:(group.right-group.left)*cell}}/>}
         {view.markers.map((edge,i) => <div key={i} className="knit-marker" style={{left:margin+edge*cell}}
           aria-label={'Marker '+(i+1)} role="img"
           onPointerDown={e => {

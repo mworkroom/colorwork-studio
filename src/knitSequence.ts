@@ -27,27 +27,40 @@ export type Run = {
   marker?:boolean;
 };
 
+// Half-open ranges in the guide (reading order) and chart (left to right).
+export type GuideGroup = {number:number; start:number; end:number; left:number; right:number};
+
 // The physical markers stay in place when the work turns. Count from the
 // right edge of the worked stitches, after skipping blanks and No Stitch.
-function markGroups(runs:Run[],stitches:number,fromRight:boolean,interval:MarkerInterval) {
-  if (!interval) return runs;
+function markGroups(runs:Run[],columns:number[],fromRight:boolean,interval:MarkerInterval) {
+  const groups:GuideGroup[] = [];
+  if (!interval) return {runs,groups};
   const marked:Run[] = [];
-  let remaining = fromRight ? interval : stitches%interval || interval;
+  let remaining = fromRight ? interval : columns.length%interval || interval;
+  let worked = 0;
   for (const run of runs) {
     let left = run.count;
     while (left > 0) {
       const marker = remaining === 0;
       if (marker) remaining = interval;
+      if (!worked || marker) {
+        const first = columns[worked];
+        const last = columns[Math.min(worked+remaining,columns.length)-1];
+        groups.push({number:groups.length+1,start:marked.length,end:marked.length,
+          left:Math.min(first,last),right:Math.max(first,last)+1});
+      }
       const count = Math.min(remaining,left);
       const part:Run = {...run,count};
       if (marker) part.marker = true;
       if (left !== run.count) delete part.boundary;
       marked.push(part);
+      groups[groups.length-1].end = marked.length;
+      worked += count;
       remaining -= count;
       left -= count;
     }
   }
-  return marked;
+  return {runs:marked,groups};
 }
 
 export function sequence(chart:KnitChart,offset:number,interval:MarkerInterval=0,mode:DoubleGuide='Combined') {
@@ -64,7 +77,7 @@ export function sequence(chart:KnitChart,offset:number,interval:MarkerInterval=0
     chart.grid[y].slice(left,end).some(code => code === 2 || code === 3))) ? chart.yarns : undefined;
   const edges=new Set(row?.edges);
   const runs:Run[] = [];
-  let stitches = 0;
+  const columns:number[] = [];
   // The two boundaries describe one set. Never join its last run to the next set.
   for (let i=0;i<end-left;i++) {
     const x = fromRight ? end-1-i : left+i;
@@ -78,7 +91,7 @@ export function sequence(chart:KnitChart,offset:number,interval:MarkerInterval=0
       const run:Run = {color:knit === 'MC' ? yarns.mc : yarns.cc,purl:purl === 'MC' ? yarns.mc : yarns.cc,count:1};
       if (boundary) run.boundary = true;
       runs.push(run);
-      stitches++;
+      columns.push(x);
       continue;
     }
     // Combined swaps the two mixed pairs on return rows.
@@ -92,9 +105,9 @@ export function sequence(chart:KnitChart,offset:number,interval:MarkerInterval=0
     else if (last && !last.symbol && last.color === color) last.count++;
     else runs.push({color,count:1});
     // Each supported symbol produces one stitch, including SSK and K2tog.
-    stitches++;
+    columns.push(x);
   }
-  return {inBox,runs:markGroups(runs,stitches,fromRight,interval),stitches,double:meta.double,row,
+  return {inBox,...markGroups(runs,columns,fromRight,interval),stitches:columns.length,double:meta.double,row,
     expanded:!!yarns,interval};
 }
 
